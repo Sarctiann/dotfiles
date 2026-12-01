@@ -4,7 +4,9 @@
 `agent-notify emit` is how a client subscribes (Claude's transcript watcher, OpenCode's notifier hook). It finds
 the agent's tmux pane and does nothing when you are watching it: the pane is the active pane of the window on
 screen in a focused terminal (tmux focus-events on) and, for an agent inside a Neovim :terminal, that terminal is
-the current buffer. Otherwise it marks the window with @agent_alert (status bar: gold "󰂚 session:window",
+the current buffer. A detached client (OpenCode's `serve --service`) can pass its project with --project and its
+session title with --title: the shared daemon's TMUX_PANE is the pane that started it, not the TUI that triggered
+the event. It then marks the window with @agent_alert (status bar: gold "󰂚 session:window",
 and the window's tab turns gold; tmux hooks drop the mark when you look at it) and notifies every tmux client the
 way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the bell, Alacritty the bell plus a
 desktop notification (notify-send / osascript), anything else (Windows Terminal) the bell. Outside tmux it writes
@@ -21,7 +23,7 @@ security.
 Alt+Shift+Up) can jump to the oldest pending alert: the status bar lists alerts by session and window, not by age.
 
 Usage:
-  agent-notify emit --source NAME [--event EVENT] [--message TEXT] [--pid PID]
+  agent-notify emit --source NAME [--event EVENT] [--message TEXT] [--pid PID] [--project DIR] [--title TITLE]
   agent-notify alert WINDOW_ID              (from tmux's alert-bell hook)
   agent-notify oldest CLIENT                (tmux Alt+Shift+Up: go to the oldest alert)
 """
@@ -66,6 +68,58 @@ def sh(*cmd, timeout=3):
 
 def tmux(*args):
     return sh("tmux", *args)
+
+
+# ─── tmux panes ─────────────────────────────────────────────────────────
+
+
+def list_panes():
+    """pane_tty -> (pane_id, current command, current path, title) of every tmux pane."""
+    fields = ("pane_tty", "pane_id", "pane_current_command", "pane_current_path", "pane_title")
+    panes = {}
+    for line in tmux("list-panes", "-a", "-F", SEP.join(f"#{{{f}}}" for f in fields)).splitlines():
+        parts = line.split(SEP)
+        if len(parts) == len(fields):
+            panes[parts[0]] = tuple(parts[1:])
+    return panes
+
+
+def pane_title_key(title):
+    """Comparable form of a pane title: OpenCode prefixes "OC | " and truncates long ones with an ellipsis."""
+    text = title.strip()
+    if text.startswith("OC | "):
+        text = text[len("OC | "):]
+    return text.split("\u2026", 1)[0].strip()
+
+
+def title_matches(pane_title, session_title):
+    pane = pane_title_key(pane_title)
+    session = session_title.strip()
+    return bool(pane and session) and (pane.startswith(session) or session.startswith(pane))
+
+
+def pane_for_project(project, source, session_title, panes):
+    """tty of the single pane running `source` in `project`, or "".
+
+    A client can be detached from the agent's terminal: OpenCode's plugin runs in `opencode serve --service`, a
+    daemon shared by every OpenCode TUI. Its TMUX_PANE is the pane of whichever TUI started the daemon, not the
+    TUI that triggered the event, so it can't be trusted. The plugin passes the session's project directory: the
+    TUI of that project is the pane whose current path is that directory. Neovim counts too (the agent can run in
+    a :terminal). Several TUIs can share a directory; OpenCode puts its current session title on the terminal
+    title ("OC | ..."), so the session title tells them apart. Anything still ambiguous falls back to TMUX_PANE.
+    """
+    if not project:
+        return ""
+    target = os.path.realpath(project)
+    candidates = [
+        (tty, pane_title)
+        for tty, (_, command, path, pane_title) in panes.items()
+        if command in (source, "nvim") and path and os.path.realpath(path) == target
+    ]
+    if len(candidates) == 1:
+        return candidates[0][0]
+    matching = [tty for tty, pane_title in candidates if title_matches(pane_title, session_title)]
+    return matching[0] if len(matching) == 1 else ""
 
 
 # ─── processes (ps works on Linux and macOS) ─────────────────────────────
@@ -260,20 +314,17 @@ def emit(args):
     procs = processes()
     chain = ancestors(args.pid or os.getpid(), procs)
 
-    panes = {}
-    if os.environ.get("TMUX") or shutil.which("tmux"):
-        for line in tmux(
-            "list-panes", "-a", "-F", f"#{{pane_tty}}{SEP}#{{pane_id}}"
-        ).splitlines():
-            tty, _, pane = line.partition(SEP)
-            panes[tty] = pane
+    panes = list_panes() if os.environ.get("TMUX") or shutil.which("tmux") else {}
     tty, owner = outer_terminal(chain, procs)
     if not tty:
         # A client can run detached from the agent's terminal: OpenCode's plugin lives in `opencode serve
-        # --service`, whose ancestry has no tty. That service still inherits TMUX_PANE from the shell that
-        # started the TUI, which names the pane to notify.
+        # --service`, whose ancestry has no tty. That daemon is shared by every TUI and inherited TMUX_PANE from
+        # whichever one started it, so prefer the pane of the TUI in the session's project (using the session title
+        # when several share it), and use TMUX_PANE only as a last resort.
+        tty = pane_for_project(args.project, args.source, args.title, panes)
+    if not tty:
         wanted = os.environ.get("TMUX_PANE", "")
-        tty = next((t for t, pane in panes.items() if pane == wanted), "")
+        tty = next((t for t, info in panes.items() if info[0] == wanted), "")
     if not tty:
         log(f"emit {args.source} pid={args.pid}: no terminal")
         return
@@ -292,11 +343,11 @@ def emit(args):
     force = nvim_hides(chain, procs)
     agent = agent_id(chain, procs)
     log(
-        f"emit {args.source} {args.event} pid={args.pid}: agent {agent}, pane {panes[pane_tty]} ({pane_tty}), "
+        f"emit {args.source} {args.event} pid={args.pid}: agent {agent}, pane {panes[pane_tty][0]} ({pane_tty}), "
         f"nvim hides it: {force}"
     )
     deliver(
-        panes[pane_tty],
+        panes[pane_tty][0],
         f"{agent}:{args.source}:{args.event}",
         args.source,
         args.message or args.event,
@@ -450,6 +501,16 @@ def main():
     e.add_argument("--source", required=True)
     e.add_argument("--event", default="done")
     e.add_argument("--message", default="")
+    e.add_argument(
+        "--project",
+        default="",
+        help="agent's project directory, to find its pane when the caller is detached from its terminal",
+    )
+    e.add_argument(
+        "--title",
+        default="",
+        help="agent session title, to tell apart several panes in the same project",
+    )
     e.add_argument(
         "--pid",
         type=int,

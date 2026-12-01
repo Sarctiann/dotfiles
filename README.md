@@ -550,7 +550,8 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 - MCP servers: Playwright, Augment Context Engine, Neovim
 - Plugins: opencode-quota (toast + TUI), opencode-notifier, superpowers
 - Agent notifications (Linux, WSL, macOS; any terminal): a client subscribes through
-  `~/.local/bin/agent-notify emit --source NAME --event EVENT`. It finds the agent's tmux
+  `~/.local/bin/agent-notify emit --source NAME --event EVENT` (with `--project DIR` and
+  `--title` when it runs detached from the agent's terminal). It finds the agent's tmux
   pane and does nothing when you are watching it (the pane is the active pane of the
   window on screen, the terminal has focus — tmux `focus-events on` — and, inside a
   Neovim `:terminal`, that terminal is the current buffer). Otherwise it marks the window
@@ -570,8 +571,13 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   `bell` writes to a stdout that doesn't reach OpenCode's terminal). `suppressWhenFocused`
   is off: the plugin would skip the hook whenever the terminal emulator has focus, even
   for an OpenCode in a tmux window you aren't looking at. The plugin runs inside
-  `opencode serve --service`, which has no controlling terminal, so `agent-notify` falls
-  back to the `TMUX_PANE` that service inherited from the shell that started the TUI.
+  `opencode serve --service`, a daemon shared by every OpenCode TUI and detached from any
+  terminal; its `TMUX_PANE` is the pane of whichever TUI started it, not the one that
+  triggered the event. The config therefore sets `showFullPath` (so `{projectName}` is the
+  session's project directory) and passes `--project` and `--title`: agent-notify targets
+  the pane running OpenCode in that directory, and when several TUIs share it, the session
+  title that OpenCode puts on the terminal title (`OC | ...`) tells them apart. It falls
+  back to the daemon's `TMUX_PANE` only when no pane (or several) match.
 - Claude Code: `.zshrc` starts `claude_notify_watcher.py` wherever `claude` is installed
   (it holds a lock, so one instance). It tails the session transcripts of `~/.claude`,
   `$COMPANY_DIR/.claude_work_profile` and `$CLAUDE_CONFIG_DIR` and runs `agent-notify emit`

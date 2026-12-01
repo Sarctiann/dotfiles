@@ -24,8 +24,8 @@ import post_install  # noqa: E402  # pyright: ignore[reportMissingImports]  (pat
 BIN = REPO_ROOT / "stow-packages/local-bin/.local/bin"
 AGENT_NOTIFY = BIN / "agent-notify"
 
-# Answers tmux's list-panes / list-clients / display / show from files, keeps "set -p ... @agent_last VALUE" for
-# later "show" calls (like tmux would) and logs every call.
+# Answers tmux's list-panes / list-clients / display from files, keeps "set ... @option VALUE" / "show @option"
+# per option (like tmux would) and logs every call.
 FAKE_TMUX = textwrap.dedent(
     """\
     #!/usr/bin/env python3
@@ -34,10 +34,13 @@ FAKE_TMUX = textwrap.dedent(
     with open(os.path.join(d, "calls.log"), "a") as log:
         log.write(" ".join(sys.argv[1:]) + "\\n")
     name = sys.argv[1] if len(sys.argv) > 1 else ""
-    if name == "set" and "@agent_last" in sys.argv:
-        with open(os.path.join(d, "show"), "w") as f:
-            f.write(sys.argv[sys.argv.index("@agent_last") + 1] + "\\n")
-    if name in ("list-panes", "list-clients", "display", "show") and os.path.exists(os.path.join(d, name)):
+    option = next((arg for arg in sys.argv[2:] if arg.startswith("@")), "")
+    if name == "set" and option:
+        with open(os.path.join(d, option[1:]), "w") as f:
+            f.write(sys.argv[sys.argv.index(option) + 1] + "\\n")
+    if name == "show" and option and os.path.exists(os.path.join(d, option[1:])):
+        sys.stdout.write(open(os.path.join(d, option[1:])).read())
+    if name in ("list-panes", "list-clients", "display") and os.path.exists(os.path.join(d, name)):
         sys.stdout.write(open(os.path.join(d, name)).read())
     """
 )
@@ -89,7 +92,7 @@ class EmitTest(unittest.TestCase):
         self.tmux = FakeTmux(Path(self._tmp.name))
         self.agent_master, self.agent_slave = pty.openpty()  # the agent's terminal (a tmux pane)
         self.client_master, self.client_slave = pty.openpty()  # the terminal tmux runs in
-        self.tmux.answer("list-panes", [[os.ttyname(self.agent_slave), "%1"]])
+        self.tmux.answer("list-panes", [[os.ttyname(self.agent_slave), "%1", "opencode", "/project", ""]])
         self.agents: list[subprocess.Popen] = []
         self.extra_fds: list[int] = []
         self.agent = self.start_agent(self.agent_slave)
@@ -116,13 +119,18 @@ class EmitTest(unittest.TestCase):
         return master, slave
 
     def emit(self, pane_active="1", client_flags="attached,focused,UTF-8", client_window="@3",
-             term="xterm-256color", event="done", agent=None, env=None, pid=None):
+             term="xterm-256color", event="done", agent=None, env=None, pid=None,
+             source="claude", project=None, title=None):
         self.tmux.answer("display", [["@3", pane_active, "work:3"]])
         self.tmux.answer("list-clients", [[os.ttyname(self.client_slave), term, client_flags, client_window, "work"]])
+        args = [str(AGENT_NOTIFY), "emit", "--source", source, "--event", event,
+                "--pid", str(pid if pid is not None else (agent or self.agent).pid)]
+        if project is not None:
+            args += ["--project", project]
+        if title is not None:
+            args += ["--title", title]
         result = subprocess.run(
-            [str(AGENT_NOTIFY), "emit", "--source", "claude", "--event", event,
-             "--pid", str(pid if pid is not None else (agent or self.agent).pid)],
-            env={**self.tmux.env, **(env or {})}, capture_output=True, timeout=10,
+            args, env={**self.tmux.env, **(env or {})}, capture_output=True, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return read_pty(self.client_master, 0.5)
@@ -154,7 +162,8 @@ class EmitTest(unittest.TestCase):
         """Two Neovim :terminals (two ptys) shown in the same tmux pane."""
         _, other_slave = self.new_pty()
         other = self.start_agent(other_slave)
-        self.tmux.answer("list-panes", [[os.ttyname(self.agent_slave), "%1"], [os.ttyname(other_slave), "%1"]])
+        self.tmux.answer("list-panes", [[os.ttyname(self.agent_slave), "%1", "opencode", "/project", ""],
+                                        [os.ttyname(other_slave), "%1", "opencode", "/project", ""]])
         self.assertEqual(self.emit(client_window="@1"), b"\x07")
         self.assertEqual(self.emit(client_window="@1", agent=other), b"\x07")
         self.assertEqual(self.emit(client_window="@1"), b"")
@@ -174,6 +183,46 @@ class EmitTest(unittest.TestCase):
         out = self.emit(pid=1, env={"TMUX_PANE": "%1"}, client_window="@1")
         self.assertEqual(out, b"\x07")
         self.assertIn("set -w -t @3 @agent_alert 1", self.tmux.calls())
+
+    def test_a_detached_client_notifies_the_pane_of_its_project(self) -> None:
+        """`opencode serve --service` is shared by every OpenCode TUI, so its TMUX_PANE names the pane of whichever
+        TUI started the daemon, not the one that triggered the event. The session's project directory picks the
+        right pane, and the stale TMUX_PANE is only a last resort."""
+        _, elsewhere_slave = self.new_pty()
+        self.tmux.answer("list-panes", [
+            [os.ttyname(elsewhere_slave), "%9", "zsh", "/elsewhere", ""],
+            [os.ttyname(self.agent_slave), "%1", "opencode", "/project", "OC | Other session"],
+        ])
+        out = self.emit(pid=1, env={"TMUX_PANE": "%9"}, source="opencode", project="/project", client_window="@1")
+        self.assertEqual(out, b"\x07")
+        self.assertIn("display -p -t %1", self.tmux.calls())
+        self.assertNotIn("-t %9", self.tmux.calls())
+
+    def test_an_ambiguous_project_falls_back_to_the_pane_in_its_env(self) -> None:
+        """Several OpenCode TUIs in the same directory and no session title to tell them apart: keep TMUX_PANE."""
+        _, other_slave = self.new_pty()
+        self.tmux.answer("list-panes", [
+            [os.ttyname(self.agent_slave), "%1", "opencode", "/project", "OC | First session"],
+            [os.ttyname(other_slave), "%2", "opencode", "/project", "OC | Second session"],
+        ])
+        out = self.emit(pid=1, env={"TMUX_PANE": "%2"}, source="opencode", project="/project", client_window="@1")
+        self.assertEqual(out, b"\x07")
+        self.assertIn("display -p -t %2", self.tmux.calls())
+
+    def test_a_detached_client_uses_the_session_title_for_tuis_in_the_same_project(self) -> None:
+        """Two OpenCode TUIs in dotfiles: each puts its current session title on its pane ("OC | ...", truncated
+        with an ellipsis). The event's session title picks the TUI that triggered it, not the daemon's TMUX_PANE."""
+        _, other_slave = self.new_pty()
+        self.tmux.answer("list-panes", [
+            [os.ttyname(self.agent_slave), "%1", "opencode", "/project", "OC | Conversión de partituras PDF a EPUB"],
+            [os.ttyname(other_slave), "%2", "opencode", "/project",
+             "OC | Notificaciones de tmux en la ventana …"],
+        ])
+        out = self.emit(pid=1, env={"TMUX_PANE": "%1"}, source="opencode", project="/project",
+                        title="Notificaciones de tmux en la ventana incorrecta", client_window="@1")
+        self.assertEqual(out, b"\x07")
+        self.assertIn("display -p -t %2", self.tmux.calls())
+        self.assertNotIn("-t %1 ", self.tmux.calls())
 
 
 class AlertHookTest(unittest.TestCase):
@@ -244,9 +293,11 @@ class NotifierConfigTest(unittest.TestCase):
         self.assertFalse(config["bell"])
         self.assertFalse(config["suppressWhenFocused"], "agent-notify, not the plugin, decides if you're watching")
         self.assertTrue(config["command"]["enabled"])
+        self.assertTrue(config["showFullPath"], "agent-notify needs the full project path, not just its name")
         self.assertEqual(
             config["command"]["args"],
-            ["emit", "--source", "opencode", "--event", "{event}", "--message", "{message}"],
+            ["emit", "--source", "opencode", "--event", "{event}", "--message", "{message}",
+             "--project", "{projectName}", "--title", "{sessionTitle}"],
         )
         self.assertFalse(config["events"]["session_started"])
         self.assertNotIn("notificationSystem", config)

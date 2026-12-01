@@ -205,7 +205,12 @@ def _write_notifier_config() -> None:
     emit``, which rings the tmux pane of the OpenCode that called it; tmux's
     alert-bell hook then decides whether you are watching it and notifies each
     terminal the way it supports (OSC 9 on Ghostty, the bell elsewhere). The
-    plugin's own ``bell`` writes to the plugin process' stdout, which doesn't
+    hook runs in `opencode serve --service`, a daemon shared by every OpenCode
+    TUI whose inherited TMUX_PANE belongs to whichever TUI started it, so
+    ``showFullPath`` makes ``{projectName}`` the session's project directory and
+    agent-notify targets the pane running OpenCode there; ``{sessionTitle}``
+    tells apart several TUIs sharing a directory (OpenCode puts it on the
+    terminal title). The plugin's own ``bell`` writes to the plugin process' stdout, which doesn't
     reach OpenCode's terminal, and its desktop notifications skip that
     decision. ``suppressWhenFocused`` is off because the plugin would skip
     the command whenever the terminal emulator has focus (on WSL: Windows
@@ -226,11 +231,24 @@ def _write_notifier_config() -> None:
         "sound": False,
         "bell": False,
         "showSessionTitle": True,
+        "showFullPath": True,
         "suppressWhenFocused": False,
         "command": {
             "enabled": True,
             "path": str(agent_notify),
-            "args": ["emit", "--source", "opencode", "--event", "{event}", "--message", "{message}"],
+            "args": [
+                "emit",
+                "--source",
+                "opencode",
+                "--event",
+                "{event}",
+                "--message",
+                "{message}",
+                "--project",
+                "{projectName}",
+                "--title",
+                "{sessionTitle}",
+            ],
         },
         "events": {
             "subagent_complete": False,
