@@ -17,9 +17,13 @@ sessions. visual-bell stays off: "on" would print "Bell in window N" over the st
 Everything stays inside WSL there: launching powershell.exe from WSL raised malware alerts with the company's IT
 security.
 
+@agent_alert holds the time the window was first marked (epoch seconds), so `agent-notify oldest` (tmux
+Alt+Shift+Up) can jump to the oldest pending alert: the status bar lists alerts by session and window, not by age.
+
 Usage:
   agent-notify emit --source NAME [--event EVENT] [--message TEXT] [--pid PID]
   agent-notify alert WINDOW_ID              (from tmux's alert-bell hook)
+  agent-notify oldest CLIENT                (tmux Alt+Shift+Up: go to the oldest alert)
 """
 
 import argparse
@@ -374,7 +378,7 @@ def deliver(pane, key, source, text, force):
         log(f"  {label}: you are watching it, skipped")
         return
     log(f"  {label}: notified {len(cs)} client(s)")
-    tmux("set", "-w", "-t", window, "@agent_alert", "1")
+    mark(window)
     for c in cs:
         notify_terminal(c[0], c[1], f"{source} · {label}", text)
 
@@ -382,16 +386,58 @@ def deliver(pane, key, source, text, force):
 # ─── alert (tmux alert-bell hook: native bells) ─────────────────────────
 
 
+def mark(window):
+    """Sets @agent_alert on `window` to now, keeping the time of an alert that is still pending."""
+    if not tmux("show", "-wqv", "-t", window, "@agent_alert").strip():
+        tmux("set", "-w", "-t", window, "@agent_alert", str(int(time.time())))
+
+
 def alert(args):
     """A program rang its own bell (Augment, Gemini...) in a window that isn't on screen (bell-action other).
 
     tmux already rang the clients on that window's session and set window_bell_flag; ring the clients on the
-    other sessions too.
+    other sessions too, and mark the window with the time so `oldest` can order it.
     """
+    mark(args.window)
     session = tmux("display", "-p", "-t", args.window, "#{session_name}").strip()
     for c in clients():
         if c[4] != session:
             notify_terminal(c[0], c[1], f"terminal · {session}", "bell")
+
+
+# ─── oldest (tmux Alt+Shift+Up) ──────────────────────────────────────────
+
+
+def oldest(args):
+    """Switches `client` to the window with the oldest pending alert (@agent_alert or window_bell_flag).
+
+    The window on the client's screen is skipped; the tmux hooks clear the mark of the window it lands on, so
+    pressing again walks the alerts from oldest to newest. A bell without @agent_alert (rung before this mark
+    existed) falls back to window_activity. The global option @agent_alert_return keeps the window you left, for
+    Alt+Shift+Down; chained jumps (@agent_alert_jump) keep the first one, so Down goes back to where you were
+    before the alerts.
+    """
+    current = tmux("display", "-p", "-c", args.client, "#{window_id}").strip()
+    fields = ("#{window_id}", "#{@agent_alert}", "#{window_bell_flag}", "#{window_activity}")
+    pending = []
+    for line in tmux("list-windows", "-a", "-F", SEP.join(fields)).splitlines():
+        parts = line.split(SEP)
+        if len(parts) != 4 or parts[0] == current:
+            continue
+        window, at, bell, activity = parts
+        if at.isdigit():
+            pending.append((int(at), window))
+        elif bell == "1":
+            pending.append((int(activity) if activity.isdigit() else 0, window))
+    if not pending:
+        tmux("display", "-c", args.client, "No pending alerts")
+        return
+    target = min(pending)[1]
+    # Still on the window of the previous jump: keep the return point; otherwise remember where you are.
+    if current != tmux("show", "-gqv", "@agent_alert_jump").strip():
+        tmux("set", "-g", "@agent_alert_return", current)
+    tmux("set", "-g", "@agent_alert_jump", target)
+    tmux("switch-client", "-c", args.client, "-t", target)
 
 
 def main():
@@ -412,8 +458,10 @@ def main():
     )
     a = sub.add_parser("alert", help="tmux alert-bell hook (native bells)")
     a.add_argument("window")
+    o = sub.add_parser("oldest", help="go to the window with the oldest alert")
+    o.add_argument("client")
     args, _ = p.parse_known_args()  # notifier hooks may pass extra placeholders
-    {"emit": emit, "alert": alert}[args.cmd](args)
+    {"emit": emit, "alert": alert, "oldest": oldest}[args.cmd](args)
 
 
 if __name__ == "__main__":

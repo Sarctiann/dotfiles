@@ -20,6 +20,10 @@
   `Alt + Shift + ←`     Previous session
   `Alt + Shift + →`     Next session
 
+## Alerts
+  `Alt + Shift + ↑`     Go to the oldest alert
+  `Alt + Shift + ↓`     Back to where you were
+
 ## tmux-resurrect / tmux-continuum
   `prefix` `Ctrl + s`   Save session
   `prefix` `Ctrl + r`   Restore session
