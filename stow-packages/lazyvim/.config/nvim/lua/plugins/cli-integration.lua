@@ -62,7 +62,7 @@ local claude_op = {
   },
 }
 
-local function claude_keys_for(new_session_key, sessions_key)
+local function claude_keys_for(new_session_key, sessions_key, login_key)
   return {
     {
       new_session_key,
@@ -111,6 +111,14 @@ local function claude_keys_for(new_session_key, sessions_key)
       desc = "Claude Ask (inline)",
       mode = { "n", "v" },
     },
+    {
+      login_key,
+      function()
+        claude_utils.login()
+      end,
+      desc = "Claude Re-authenticate",
+      silent = true,
+    },
   }
 end
 
@@ -118,9 +126,9 @@ end
 -- those slots. Personal projects keep Claude on <leader>ac/aC.
 local claude_keys
 if is_company_project then
-  claude_keys = claude_keys_for("<leader>aa", "<leader>as")
+  claude_keys = claude_keys_for("<leader>aa", "<leader>as", "<leader>asa")
 else
-  claude_keys = claude_keys_for("<leader>ac", "<leader>aC")
+  claude_keys = claude_keys_for("<leader>ac", "<leader>aC", "<leader>aca")
 end
 
 local integration_op

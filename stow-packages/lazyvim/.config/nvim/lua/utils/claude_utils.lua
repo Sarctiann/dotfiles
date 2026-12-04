@@ -105,6 +105,21 @@ function M.ask_inline()
   require("cli-integration").hooks.ask("Claude")
 end
 
+-- NOTE: Re-run Claude Code's OAuth login with the active profile. Passing the
+-- resolved CLAUDE_CONFIG_DIR makes company workspaces re-authenticate the work
+-- profile instead of the personal ~/.claude one.
+function M.login()
+  local config_dir = M.get_claude_config_dir()
+  M.on_open_claude(config_dir)
+  announce()
+  require("cli-integration.terminal").open_terminal({
+    name = "Claude Auth",
+    cli_cmd = "claude auth login",
+    env = { CLAUDE_CONFIG_DIR = config_dir },
+    floating = true,
+  }, nil, false, vim.fn.getcwd())
+end
+
 -- NOTE: Convert a UTC ISO-8601 timestamp to local date and time strings.
 -- os.time() treats a time table as *local* time, so feeding UTC values yields
 -- an epoch shifted by the UTC offset. Adding the offset back gives the true UTC
