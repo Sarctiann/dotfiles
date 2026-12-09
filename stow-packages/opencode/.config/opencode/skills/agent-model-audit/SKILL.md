@@ -400,36 +400,30 @@ All model assignments must come **exclusively** from models listed in step 1 and
 - Agent `.md` files contain the agent's behavioral instructions (mode, tools, system prompt).
 - Duplicating descriptions in both places creates drift and confusion.
 
-**Format:** `[quality | cost | speed] Description text`
+**Format:** `<leading spaces>[quality | cost | speed] Description text`
 
-Each icon field must be exactly **4 characters**, including any trailing spaces. Preserve those spaces; Markdown rendering hides them, but the raw string must still be padded. Do not hand-type the icons or their spacing — copy the values from the scale-calculator output.
+The layout is fixed, and the script below enforces it. Do not format descriptions by hand.
 
-- Quality: `--- ` (Basic), `󰫣   ` (Good), `󰫣󰫣  ` (Very Good), `󰫣󰫣󰫣 ` (Excellent)
-- Cost: `--- ` (Free only when cost is `0`), `   ` (Economic), `  ` (Normal), ` ` (Expensive)
-- Speed: `--- ` (Unknown only when speed is missing), `󱐋  ` (Slow), `󱐋󱐋 ` (Normal), `󱐋󱐋󱐋` (Fast)
+- Each icon field is exactly **4 characters**, padded with trailing spaces. Fields are joined with ` | `, and exactly one space follows `]`.
+- Leading spaces = longest agent name in the roster − `len(agent name)`, so the `[` of each row lines up in the agent selector. With `better` and `expert` (6 chars) as the longest: `build` and `teach` get 1, `plan` and `free` get 2, `better` and `expert` get 0.
+- Quality values: `--- ` (Basic), `󰫣   ` (Good), `󰫣󰫣  ` (Very Good), `󰫣󰫣󰫣 ` (Excellent).
+- Cost values: `--- ` (Free, only when cost is `0`), `   ` (Economic), `  ` (Normal), ` ` padded to 4 (Expensive).
+- Speed values: `--- ` (Unknown, only when speed is missing), `󱐋  ` (Slow), `󱐋󱐋 ` (Normal), `󱐋󱐋󱐋 ` (Fast).
 
-**Leading spaces (alignment in the agent selector).** The selector places each description right after the agent name, so the `[` of every row lands at a different column unless the names are compensated. Put the spaces at the very start of the description, before the `[`:
+**Mandatory formatting step (step 9, after writing the indicator values):**
 
-- Count = `longest_agent_name_in_roster − len(agent_name)`, where the roster is the agents whose descriptions this audit writes.
-- Example with `better` and `expert` (6 chars) as the longest: `build` gets 1 leading space, `plan` and `free` get 2, `better` and `expert` get 0.
-- Recompute this whenever an agent is added or renamed. Keep the 4-character field padding inside the brackets as well.
-
-Build each field programmatically so the width is exact:
-
-```python
-quality = "󰫣󰫣".ljust(4)   # "󰫣󰫣  "
-cost = "".ljust(4)          # "    " (no icon tier yet)
-speed = "󱐋󱐋".ljust(4)    # "󱐋󱐋 "
-prefix = f"[{quality} | {cost} | {speed}]"
+```bash
+python3 "$HOME/.config/opencode/skills/agent-model-audit/scripts/check-agent-descriptions.py" --fix "$HOME/.config/opencode/opencode.jsonc"
+python3 "$HOME/.config/opencode/skills/agent-model-audit/scripts/check-agent-descriptions.py" "$HOME/.config/opencode/opencode.jsonc"
 ```
 
-Example: `[󰫣󰫣   |     | 󱐋󱐋  ] Reasoning architect for decomposition and design decisions`
+`--fix` rewrites only the spacing of the roster descriptions and never changes their text. The second command is a check: it must print `OK` and exit 0. If it fails, the audit is not finished.
 
 ### 10. Verify
 
 - Every assigned model+variant passed the availability probe, or was replaced with a passing candidate ✅
 - `docs/agent-audits/probe-results.json` has an empty `unavailable` list ✅
-- All agent descriptions have `[quality | cost | speed]` indicators, and each of the three fields inside the brackets is exactly 4 characters wide (`len(field) == 4`) ✅
+- `check-agent-descriptions.py` exits 0 on `opencode.jsonc` (4-character fields, leading spaces, one space after `]`) ✅
 - Scale calculation ran on the final selected models only ✅
 - Icons assigned by range quarters (Q1 → `---`, Q2 → 1 icon, Q3 → 2 icons, Q4 → 3 icons) ✅
 - All assigned models came from `opencode models` output ✅
