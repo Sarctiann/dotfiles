@@ -408,6 +408,12 @@ Each icon field must be exactly **4 characters**, including any trailing spaces.
 - Cost: `--- ` (Free only when cost is `0`), `   ` (Economic), `  ` (Normal), ` ` (Expensive)
 - Speed: `--- ` (Unknown only when speed is missing), `󱐋  ` (Slow), `󱐋󱐋 ` (Normal), `󱐋󱐋󱐋` (Fast)
 
+**Leading spaces (alignment in the agent selector).** The selector places each description right after the agent name, so the `[` of every row lands at a different column unless the names are compensated. Put the spaces at the very start of the description, before the `[`:
+
+- Count = `longest_agent_name_in_roster − len(agent_name)`, where the roster is the agents whose descriptions this audit writes.
+- Example with `better` and `expert` (6 chars) as the longest: `build` gets 1 leading space, `plan` and `free` get 2, `better` and `expert` get 0.
+- Recompute this whenever an agent is added or renamed. Keep the 4-character field padding inside the brackets as well.
+
 Build each field programmatically so the width is exact:
 
 ```python
