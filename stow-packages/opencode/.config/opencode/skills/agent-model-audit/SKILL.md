@@ -402,16 +402,28 @@ All model assignments must come **exclusively** from models listed in step 1 and
 
 **Format:** `[quality | cost | speed] Description text`
 
-- Quality padded to 4 chars: `--- ` (Basic), `󰫣   ` (Good), `󰫣󰫣  ` (Very Good), `󰫣󰫣󰫣 ` (Excellent)
-- Cost padded to 4 chars: `--- ` (Free only when cost is `0`), `   ` (Economic), `  ` (Normal), ` ` (Expensive)
-- Speed padded to 4 chars: `--- ` (Unknown only when speed is missing), `󱐋  ` (Slow), `󱐋󱐋 ` (Normal), `󱐋󱐋󱐋` (Fast)
-- Example: `[󰫣󰫣 |   | 󱐋󱐋 ] Reasoning architect for decomposition and design decisions`
+Each icon field must be exactly **4 characters**, including any trailing spaces. Preserve those spaces; Markdown rendering hides them, but the raw string must still be padded. Do not hand-type the icons or their spacing — copy the values from the scale-calculator output.
+
+- Quality: `--- ` (Basic), `󰫣   ` (Good), `󰫣󰫣  ` (Very Good), `󰫣󰫣󰫣 ` (Excellent)
+- Cost: `--- ` (Free only when cost is `0`), `   ` (Economic), `  ` (Normal), ` ` (Expensive)
+- Speed: `--- ` (Unknown only when speed is missing), `󱐋  ` (Slow), `󱐋󱐋 ` (Normal), `󱐋󱐋󱐋` (Fast)
+
+Build each field programmatically so the width is exact:
+
+```python
+quality = "󰫣󰫣".ljust(4)   # "󰫣󰫣  "
+cost = "".ljust(4)          # "    " (no icon tier yet)
+speed = "󱐋󱐋".ljust(4)    # "󱐋󱐋 "
+prefix = f"[{quality} | {cost} | {speed}]"
+```
+
+Example: `[󰫣󰫣   |     | 󱐋󱐋  ] Reasoning architect for decomposition and design decisions`
 
 ### 10. Verify
 
 - Every assigned model+variant passed the availability probe, or was replaced with a passing candidate ✅
 - `docs/agent-audits/probe-results.json` has an empty `unavailable` list ✅
-- All agent descriptions have `[quality | cost | speed]` indicators ✅
+- All agent descriptions have `[quality | cost | speed]` indicators, and each of the three fields inside the brackets is exactly 4 characters wide (`len(field) == 4`) ✅
 - Scale calculation ran on the final selected models only ✅
 - Icons assigned by range quarters (Q1 → `---`, Q2 → 1 icon, Q3 → 2 icons, Q4 → 3 icons) ✅
 - All assigned models came from `opencode models` output ✅
