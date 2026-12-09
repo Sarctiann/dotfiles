@@ -546,7 +546,7 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 ### OpenCode
 
 - Config sourced from [Sarctiann/opencode-config](https://github.com/Sarctiann/opencode-config)
-- Custom agents: x-teach, z-forge, z-logic, z-nexus, z-pilot, z-spark, z-ultra, x--free
+- Custom agents: better, expert, free, teach
 - MCP servers: Playwright, Augment Context Engine, Neovim
 - Plugins: opencode-quota (toast + TUI), opencode-notifier, superpowers
 - Agent notifications (Linux, WSL, macOS; any terminal): a client subscribes through

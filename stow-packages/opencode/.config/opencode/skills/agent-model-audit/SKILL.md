@@ -18,8 +18,9 @@ The optimization priority is determined by an optional argument passed to the co
 | `skill` / `ability` / `habilidad` _(default)_ | Role fit → Cost → Speed |
 | `price` / `cost` / `precio` / `barato`        | Cost → Role fit → Speed |
 | `speed` / `fast` / `velocidad` / `rapido`     | Speed → Role fit → Cost |
+| `balanced` / `equilibrio`                     | Balanced score → Cost → Role fit |
 
-If no argument was provided, use **`skill`** mode (role fit first).
+If no argument was provided, use **`skill`** mode (role fit first). `balanced` is used only when requested by name.
 
 ## Workflow
 
@@ -146,9 +147,20 @@ Read each `agents/*.md` file and `opencode.jsonc` agent descriptions. For each a
 | Execution/terminal     | Reliable, fast, good at structured output |
 | General purpose        | Balanced across all dimensions            |
 
+Current roster for this audit: `plan`, `free` (free experimentation), `better` (balanced general), `expert` (reasoning and architecture), `teach` (explanation, no code). `build` (`opencode-go/deepseek-v4.1-flash`, variant `max`) and `free` (`opencode/big-pickle`) are **anchor agents**. Report their current model and keep it unless a candidate beats it on every anchor criterion below. A replacement is proposed to the user first, never written silently. `explore` and `general` are built-in and are not audited.
+
+**Anchor rule (`build`, `free`).** The user's account is Go Plus, so the usage limit that counts is the `go-plus` value of `monthly_usage` in `https://opencode.ai/inference/go/v1/models`. A candidate replaces an anchor only if it beats the current model on all of these at once:
+
+1. Go Plus monthly limit, equal or higher
+2. Speed, equal or faster
+3. Input cost, equal or cheaper
+4. Intelligence, equal or higher
+
+If a candidate wins on every criterion, report it as an anchor replacement and wait for the user's approval. Otherwise the anchor keeps its model.
+
 ### 5. Propose Optimized Assignments
 
-Assign each agent a model from the step-1 list. Apply the **Priority Mode** from the top of this skill to determine the ordering of trade-offs.
+Assign each agent a model from the step-1 list, except the anchor agents `build` and `free`, which keep their current models unless the anchor rule in step 4 is met. Apply the **Priority Mode** from the top of this skill to determine the ordering of trade-offs.
 
 **Default (`skill` mode) — Role fit → Cost → Speed:**
 
@@ -166,6 +178,12 @@ Assign each agent a model from the step-1 list. Apply the **Priority Mode** from
 
 1. Start with the fastest models
 2. Among equally fast models, pick the one that best fits the role
+
+**`balanced` mode — Balanced score → Cost → Role fit:**
+
+1. For each candidate, compute `score = sqrt(norm_intelligence × norm_speed)`, where each value is min-max normalized across the candidate set.
+2. Keep candidates whose score is at least 0.9 × the best score.
+3. Pick the cheapest in that band; break ties by role fit.
 3. Among equally good fits at the same speed, prefer the cheaper one
 
 **All modes — non-negotiable constraints:**
@@ -181,8 +199,8 @@ Save the resulting assignments to `docs/agent-audits/assignments.json` for use i
 ```json
 {
   "build": "opencode-go/deepseek-v4-flash",
-  "x-teach": "opencode-go/deepseek-v4-flash",
-  "z-forge": { "model": "opencode-go/deepseek-v4-flash", "variant": "max" }
+  "teach": "opencode-go/deepseek-v4-flash",
+  "expert": { "model": "opencode-go/deepseek-v4-flash", "variant": "max" }
 }
 ```
 
@@ -339,7 +357,7 @@ Light probe run in step 6: one tiny prompt per unique model+variant.
 | opencode-go/some-model | 1 | ❌ Unavailable | Model unavailable |
 | ... | ... | ... | ... |
 
-Replaced `opencode-go/some-model` with `opencode-go/other-model` for `z-forge`.
+Replaced `opencode-go/some-model` with `opencode-go/other-model` for `expert`.
 
 ## Proposed Assignments
 
@@ -348,13 +366,13 @@ Shared models are allowed; the same model may appear in several rows.
 | Agent   | Variant         | Model             | Intelligence | Cost | Speed | Role Fit  | Rationale           |
 | ------- | --------------- | ----------------- | ------------ | ---- | ----- | --------- | ------------------- |
 | build   | `max`           | deepseek-v4-flash | 󰫣󰫣          |     | 󱐋󱐋    | Good      | Balanced for coding |
-| x-teach | `high`          | deepseek-v4-flash | 󰫣󰫣          |     | 󱐋󱐋    | Good      | Teaching companion  |
-| z-spark | —               | deepseek-v4-flash | 󰫣           |     | 󱐋󱐋󱐋   | Excellent | Fast & cheap        |
+| teach   | `high`          | deepseek-v4-flash | 󰫣󰫣          |     | 󱐋󱐋    | Good      | Teaching companion  |
+| better  | —               | deepseek-v4-flash | 󰫣           |     | 󱐋󱐋󱐋   | Excellent | Fast & cheap        |
 | ...     | ...             | ...               | ...          | ...  | ...   | ...       | ...                 |
 
 ## Changes from Previous Config
 
-- Assigned `z-forge` → `mimo-v2.5-pro` (precision coding, best role fit)
+- Assigned `expert` → `mimo-v2.5-pro` (precision coding, best role fit)
 - Assigned `explore` → `minimax-m2.5` (fast exploration, lowest cost)
 - Updated all agent descriptions with `[quality | cost | speed]` indicators
 ```
@@ -370,7 +388,7 @@ All model assignments must come **exclusively** from models listed in step 1 and
 
 **`opencode.jsonc`:**
 
-- Set `agents.<name>.model` for every agent from the finalized `docs/agent-audits/assignments.json` (step 6)
+- Set `agents.<name>.model` for every agent from the finalized `docs/agent-audits/assignments.json` (step 6). Change `agents.build` or `agents.free` only after the user approves an anchor replacement.
 - Set `agents.<name>.description` with `[quality | cost | speed]` prefix
 - Set `agents.<name>.variant` only when the assignment includes one. Sharing a model with another agent does not require a variant; leave it unset unless the variant improves role fit.
 - Never write a model that failed the availability probe.

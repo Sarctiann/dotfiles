@@ -47,13 +47,8 @@
     }
   },
   "agents": {
-    "z-logic": {
+    "build": {
       "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
         {
           "action": "skill",
           "resource": "using-neovim",
@@ -71,13 +66,8 @@
         }
       ]
     },
-    "z-forge": {
+    "better": {
       "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
         {
           "action": "skill",
           "resource": "using-neovim",
@@ -95,13 +85,8 @@
         }
       ]
     },
-    "z-nexus": {
+    "expert": {
       "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
         {
           "action": "skill",
           "resource": "using-neovim",
@@ -119,77 +104,5 @@
         }
       ]
     },
-    "z-ultra": {
-      "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-quickfix",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim-lsp",
-          "effect": "allow"
-        }
-      ]
-    },
-    "z-pilot": {
-      "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-quickfix",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim-lsp",
-          "effect": "allow"
-        }
-      ]
-    },
-    "z-spark": {
-      "permissions": [
-        {
-          "action": "skill",
-          "resource": "*",
-          "effect": "ask"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-quickfix",
-          "effect": "allow"
-        },
-        {
-          "action": "skill",
-          "resource": "using-neovim-lsp",
-          "effect": "allow"
-        }
-      ]
-    }
   }
 }

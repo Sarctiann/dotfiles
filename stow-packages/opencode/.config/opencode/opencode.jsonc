@@ -54,69 +54,47 @@
       "description": "[󰫣   |    | 󱐋󱐋󱐋] Implementation specialist with precision coding",
     },
     "plan": {
-      "model": "opencode-go/glm-5.3",
+      "model": "opencode-go/glm-5.4",
+      "variant": "max",
       "color": "#ff9e64",
-      "description": "[󰫣󰫣󰫣  |   | 󱐋  ] Deep reasoning architect for multi-step planning and design",
+      "description": "[󰫣󰫣󰫣 |    | 󱐋  ] Deep reasoning architect for multi-step planning and design",
     },
     // Custom agents with specific models and colors
-    "x--free": {
+    "free": {
       "model": "opencode/big-pickle",
       "color": "#b8db87",
       "description": "[󰫣󰫣   | ---  | 󱐋  ] Free tier model for unlimited experimentation",
       "mode": "primary",
     },
-    "x-teach": {
+    "teach": {
       "model": "opencode-go/claude-haiku-5-5",
       "color": "#4fd6be",
-      "description": "[󰫣    |     | 󱐋󱐋󱐋] Learning companion — doesn't code, teaches concepts and how to find answers independently",
+      "description": "[󰫣󰫣  |    | 󱐋  ] Learning companion — doesn't code, teaches concepts and how to find answers independently",
     },
-    "z-forge": {
-      "model": "opencode-go/kimi-k3.1-pro",
-      "color": "#007197",
-      "description": "[󰫣󰫣󰫣  |   | 󱐋  ] High-precision implementation specialist",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
-    },
-    "z-logic": {
-      "model": "opencode-go/deepseek-v4-pro",
-      "color": "#2e7de9",
-      "description": "[󰫣󰫣󰫣  |    | 󱐋  ] Reasoning architect for decomposition and design decisions",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
-    },
-    "z-nexus": {
-      "model": "opencode-go/deepseek-v4.1-flash",
+    "better": {
+      "model": "opencode-go/step-5",
       "color": "#9854f1",
-      "description": "[󰫣    |     | 󱐋󱐋󱐋] Large-context analyzer for multi-file understanding",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
+      "description": "[󰫣󰫣󰫣 |    | 󱐋󱐋󱐋 ] Balanced shortcut for harder tasks: smarter than the flash tier, still fast",
+      "mode": "primary",
     },
-    "z-pilot": {
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "color": "#7aa2f7",
-      "description": "[󰫣    |     | 󱐋󱐋󱐋] Tool and execution specialist for tests/builds/scripts",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
-    },
-    "z-spark": {
-      "model": "opencode/glm-5.3-flash-free",
-      "color": "#7dcfff",
-      "description": "[---  | ---  | 󱐋󱐋󱐋] Low-latency agent for quick tasks",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
-    },
-    "z-ultra": {
-      "model": "opencode-go/glm-5.3",
-      "color": "#e26a75",
-      "description": "[󰫣󰫣󰫣  |   | 󱐋  ] Heavy refactor and structural transformation specialist",
-      "permissions": [{ "action": "skill", "resource": "*", "effect": "ask" }],
+    "expert": {
+      "model": "opencode-go/glm-5.4",
+      "variant": "max",
+      "color": "#007197",
+      "description": "[󰫣󰫣󰫣 |    | 󱐋  ] Balanced shortcut for deep reasoning and architecture: slower and pricier than better",
+      "mode": "primary",
     },
   },
 
   // Commands
   "commands": {
     "audit-agents": {
-      "agent": "x--free",
-      "template": "Run the agent-model-audit skill to audit and optimize agent model assignments. Check if the user provided a priority mode argument: 'skill'/'ability'/'habilidad' (default) = role fit first; 'price'/'cost'/'precio'/'barato' = cost first; 'speed'/'fast'/'velocidad'/'rapido' = speed first. Use that mode throughout the optimization step. If no argument was given, default to 'skill' mode. Shared models across agents are allowed; do not enforce uniqueness. Before writing the final configuration, probe every proposed model for availability as described in the skill, and replace any unavailable model.",
-      "description": "Audit and optimize agent model assignments with availability probing. Optional argument: skill (default), price, or speed",
+      "agent": "free",
+      "template": "Run the agent-model-audit skill to audit and optimize agent model assignments for the roster plan, free, better, expert, teach (build and free are anchor agents: keep their models unless a candidate beats them on every anchor criterion in the skill, and the user approves). Check if the user provided a priority mode argument: 'skill'/'ability'/'habilidad' (default) = role fit first; 'price'/'cost'/'precio'/'barato' = cost first; 'speed'/'fast'/'velocidad'/'rapido' = speed first; 'balanced'/'equilibrio' = balanced score first. Use that mode throughout the optimization step. If no argument was given, default to 'skill' mode. Shared models across agents are allowed; do not enforce uniqueness. Before writing the final configuration, probe every proposed model for availability as described in the skill, and replace any unavailable model.",
+      "description": "Audit and optimize agent model assignments with availability probing. Optional argument: skill (default), price, speed, or balanced",
     },
     "sync-agents": {
-      "agent": "x--free",
+      "agent": "free",
       "template": "Run the agent-sync-neovim skill to update Neovim MCP permissions in ~/.config/nvim/lua/utils/opencode-neovim/opencode_nvim_mcps.jsonc to match the current agent definitions in opencode.jsonc.",
       "description": "Sync agent permissions to Neovim MCP config",
     },

@@ -26,7 +26,7 @@ Edit `~/.config/nvim/lua/utils/opencode-neovim/opencode_nvim_mcps.jsonc` so its 
 
 ### 3. Verify Consistency
 
-- Every agent in `opencode.jsonc` has a matching permission entry in `opencode_nvim_mcps.jsonc`
+- Every agent that loads Neovim skills (`build`, `better`, `expert`) has a matching permission entry in `opencode_nvim_mcps.jsonc`
 - No stale agent entries remain in `opencode_nvim_mcps.jsonc`
 - The file remains valid JSONC
 
