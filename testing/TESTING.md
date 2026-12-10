@@ -44,8 +44,17 @@ Logs are saved to `testing/test_containers/logs/<target>-<timestamp>.log`. Durin
 `python3 testing/test_notifier_config.py` checks `agent-notify` against a fake
 `tmux` (`emit`: watching vs. unfocused terminal, other window, inactive pane, Ghostty's
 OSC 9, never ringing the agent's own pane, outside tmux; the `alert` hook ringing only
-clients on other sessions), the Claude watcher's `ps` time parsing and the
+clients on other sessions; `sync`: entering an alert window starts a visit that sends the
+alert to the end of the queue, leaving before 1.5 s keeps it, staying drops it, and the
+status bar lists alerts newest first), the Claude watcher's `ps` time parsing and the
 opencode-notifier configuration. It needs no Docker and runs on any platform.
+
+`python3 testing/test_alert_visits.py` runs alert visits end to end on a real tmux
+server: the alert settings of `stow-packages/tmux/.tmux.conf` (never its plugins:
+tmux-continuum would write the resurrect save), the real `agent-notify` through the
+hooks and one terminal attached through a pty. Everything runs on a private socket, so it
+can't reach a tmux server of yours. It needs tmux (skipped otherwise), no Docker, and
+takes about 15 s.
 
 ## macOS Check (Dry-Run)
 

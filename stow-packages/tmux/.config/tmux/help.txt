@@ -23,6 +23,7 @@
 ## Alerts
   `Alt + Shift + ↑`     Go to the oldest alert
   `Alt + Shift + ↓`     Back to where you were
+                        An alert goes away once you stay 1.5 s in its window
 
 ## tmux-resurrect / tmux-continuum
   `prefix` `Ctrl + s`   Save session

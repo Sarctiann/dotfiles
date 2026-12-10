@@ -556,7 +556,7 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   window on screen, the terminal has focus — tmux `focus-events on` — and, inside a
   Neovim `:terminal`, that terminal is the current buffer). Otherwise it marks the window
   with `@agent_alert` (gold `󰂚 session:window` next to the date and a gold window
-  tab, cleared when you look at it) and notifies every tmux client, in any session, the
+  tab) and notifies every tmux client, in any session, the
   way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the bell,
   Alacritty the bell plus `notify-send`/`osascript`, anything else (Windows Terminal) the
   bell. Outside tmux it writes the OSC 9 / bell to the agent's terminal and the terminal
@@ -566,6 +566,11 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   (`visual-bell` stays off: on, it prints "Bell in window N" over the status bar). Nothing
   launches `powershell.exe` from WSL (it raised malware alerts with the company's IT
   security).
+- Alert visits: the status bar lists pending alerts newest first, from the edge away from the
+  date. Entering a window with an alert starts a visit of it (`agent-notify sync`, from tmux's
+  hooks for changing window or session, selecting a pane and getting the terminal's focus): the
+  alert turns green and goes to the end of the queue, so `Alt+Shift+Up` leaves it for last. Stay
+  1.5 s and the alert is gone; leave earlier and it stays there, gold.
 - OpenCode: `post-install` writes a machine-local `~/.config/opencode/opencode-notifier.json`
   whose `command` hook runs `agent-notify emit --source opencode` (the plugin's own
   `bell` writes to a stdout that doesn't reach OpenCode's terminal). `suppressWhenFocused`

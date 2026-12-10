@@ -12,6 +12,7 @@ import sys
 import tempfile
 import termios
 import textwrap
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -24,22 +25,52 @@ import post_install  # noqa: E402  # pyright: ignore[reportMissingImports]  (pat
 BIN = REPO_ROOT / "stow-packages/local-bin/.local/bin"
 AGENT_NOTIFY = BIN / "agent-notify"
 
-# Answers tmux's list-panes / list-clients / display from files, keeps "set ... @option VALUE" / "show @option"
-# per option (like tmux would) and logs every call.
+# A stand-in for tmux: answers list-panes / list-clients / display from files and list-windows from its options,
+# keeps options per target (like tmux: "set -w -t @3 @opt VALUE" is what "show -wqv -t @3 @opt" returns, a target
+# of "" is a global option) and logs every call.
 FAKE_TMUX = textwrap.dedent(
     """\
     #!/usr/bin/env python3
-    import os, sys
+    import json, os, re, sys, time
     d = os.environ["FAKE_TMUX_DIR"]
+    args = sys.argv[1:]
+    name = args[0] if args else ""
+    rest = args[1:]
     with open(os.path.join(d, "calls.log"), "a") as log:
-        log.write(" ".join(sys.argv[1:]) + "\\n")
-    name = sys.argv[1] if len(sys.argv) > 1 else ""
-    option = next((arg for arg in sys.argv[2:] if arg.startswith("@")), "")
+        log.write(" ".join(args) + "\\n")
+    path = os.path.join(d, "options.json")
+    options = json.load(open(path)) if os.path.exists(path) else {}
+    target = rest[rest.index("-t") + 1] if "-t" in rest else ""
+    option = next((a for i, a in enumerate(rest) if a.startswith("@") and (not i or rest[i - 1] != "-t")), "")
+    key = target + ":" + option
+    # A test can hold the first matching call here (a marker is created), so it can overlap two commands and
+    # release them later. Only the first matching call pauses.
+    pause = os.environ.get("FAKE_TMUX_PAUSE", "")
+    if pause:
+        trigger = os.path.join(d, "paused_" + pause)
+        go = os.path.join(d, "go_" + pause)
+        matching = (pause == "windows" and name == "list-windows") or (
+            pause == "seen" and name == "set" and option == "@agent_alert_seen" and "-u" not in rest)
+        if matching and not os.path.exists(trigger):
+            open(trigger, "w").close()
+            while not os.path.exists(go):
+                time.sleep(0.05)
     if name == "set" and option:
-        with open(os.path.join(d, option[1:]), "w") as f:
-            f.write(sys.argv[sys.argv.index(option) + 1] + "\\n")
-    if name == "show" and option and os.path.exists(os.path.join(d, option[1:])):
-        sys.stdout.write(open(os.path.join(d, option[1:])).read())
+        if "-u" in rest:
+            options.pop(key, None)
+        else:
+            options[key] = rest[rest.index(option) + 1]
+        with open(path, "w") as f:
+            json.dump(options, f)
+    if name == "show" and option:
+        sys.stdout.write(options.get(key, "") + "\\n")
+    if name == "list-windows":
+        windows = open(os.path.join(d, "windows")).read().split()
+        fields = re.findall(r"#\\{([^}]*)\\}", rest[rest.index("-F") + 1])
+        for window in windows:
+            values = [window if f == "window_id" else options.get(window + ":" + f, "" if f.startswith("@") else "0")
+                      for f in fields]
+            sys.stdout.write("\\t".join(values) + "\\n")
     if name in ("list-panes", "list-clients", "display") and os.path.exists(os.path.join(d, name)):
         sys.stdout.write(open(os.path.join(d, name)).read())
     """
@@ -61,6 +92,7 @@ class FakeTmux:
         tmux = tmp / "bin/tmux"
         tmux.write_text(FAKE_TMUX)
         tmux.chmod(0o755)
+        (tmp / "windows").write_text("")
         self.env = {
             **os.environ,
             "FAKE_TMUX_DIR": str(tmp),
@@ -74,6 +106,22 @@ class FakeTmux:
     def calls(self) -> str:
         log = self.dir / "calls.log"
         return log.read_text() if log.exists() else ""
+
+    def _options(self) -> dict:
+        path = self.dir / "options.json"
+        return json.loads(path.read_text()) if path.exists() else {}
+
+    def windows(self, *ids: str) -> None:
+        (self.dir / "windows").write_text(" ".join(ids))
+
+    def set(self, target: str, option: str, value: str) -> None:
+        """Sets an option the way tmux holds it (target "" for a global option)."""
+        options = self._options()
+        options[f"{target}:{option}"] = value
+        (self.dir / "options.json").write_text(json.dumps(options))
+
+    def get(self, target: str, option: str) -> str:
+        return self._options().get(f"{target}:{option}", "")
 
 
 def own_terminal(slave: int):
@@ -247,6 +295,203 @@ class AlertHookTest(unittest.TestCase):
             finally:
                 for fd in (same_m, same_s, other_m, other_s):
                     os.close(fd)
+
+
+class SyncTest(unittest.TestCase):
+    """`agent-notify sync` (tmux hooks): staying in a window with a pending alert drops it; leaving first keeps it."""
+
+    CLIENT = "/dev/pts/7"  # the terminal tmux runs in
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmux = FakeTmux(Path(self._tmp.name))
+        self.tmux.windows("@1", "@2")
+        self.tmux.set("@1", "@agent_alert", "500")
+        self.tmux.set("@2", "@agent_alert", "900")
+        self.show("@9")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def show(self, window: str, flags="attached,focused,UTF-8") -> None:
+        """Puts `window` on screen of the terminal tmux runs in."""
+        self.tmux.answer("list-clients", [[self.CLIENT, "xterm-256color", flags, window, "work"]])
+
+    def sync(self, navigating=True) -> str:
+        """Runs the hook, by default for a change made in the terminal; returns status-right's alerts."""
+        args = [str(AGENT_NOTIFY), "sync"] + ([self.CLIENT] if navigating else [])
+        result = subprocess.run(args, env=self.tmux.env, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.tmux.get("", "@agent_alert_bar")
+
+    def paused_sync(self, pause: str):
+        """Starts `agent-notify sync`, held by the fake tmux at its first `pause` point (windows: list-windows;
+        seen: set @agent_alert_seen). Returns (process, env, go file)."""
+        env = {**self.tmux.env, "FAKE_TMUX_PAUSE": pause}
+        process = subprocess.Popen([str(AGENT_NOTIFY), "sync", self.CLIENT], env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        paused = self.tmux.dir / f"paused_{pause}"
+        deadline = time.monotonic() + 5
+        while not paused.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(paused.exists(), f"the fake tmux never paused at {pause}")
+        return process, env, self.tmux.dir / f"go_{pause}"
+
+    def wait_for(self, process: subprocess.Popen, timeout: float) -> None:
+        """Lets `process` finish, or returns after `timeout` if it is waiting for something."""
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            pass
+
+    def finish(self, *processes: subprocess.Popen) -> None:
+        for process in processes:
+            _, err = process.communicate(timeout=10)
+            self.assertEqual(process.returncode, 0, err)
+
+    def test_a_sync_with_an_old_screen_does_not_start_a_visit_after_you_leave(self) -> None:
+        """Overlapping hooks: a sync paused before listing windows must not later use that stale screen to start
+        a visit after a newer sync has already seen the window left."""
+        self.show("@1")
+        process, env, go = self.paused_sync("windows")
+        other = None
+        try:
+            self.show("@9")  # you leave the window before either sync has written anything
+            other = subprocess.Popen([str(AGENT_NOTIFY), "sync", self.CLIENT], env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.wait_for(other, 2)  # without a lock this finishes; with one it waits for the first sync
+            go.touch()
+            self.finish(process, other)
+            self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+        finally:
+            go.touch()
+            for running in (process, other):
+                if running is not None and running.poll() is None:
+                    running.kill()
+                    running.wait()
+
+    def test_a_new_alert_cancels_a_visit_that_is_being_started(self) -> None:
+        """Overlapping hooks and a new alert: if the alert arrives between the visit's read and write, the visit
+        must not survive it."""
+        self.show("@1")
+        self.tmux.answer("display", [["work"]])
+        process, env, go = self.paused_sync("seen")
+        other = None
+        try:
+            other = subprocess.Popen([str(AGENT_NOTIFY), "alert", "@1"], env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.wait_for(other, 2)  # with a lock this waits for the visit that is starting
+            go.touch()
+            self.finish(process, other)
+            self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+        finally:
+            go.touch()
+            for running in (process, other):
+                if running is not None and running.poll() is None:
+                    running.kill()
+                    running.wait()
+
+    def test_entering_an_alert_window_starts_a_visit(self) -> None:
+        self.show("@1")
+        self.sync()
+        self.assertTrue(self.tmux.get("@1", "@agent_alert_seen").isdigit())
+
+    def test_a_visited_alert_goes_to_the_end_of_the_queue(self) -> None:
+        self.show("@1")
+        self.sync()
+        self.assertGreater(int(self.tmux.get("@1", "@agent_alert")), 900)
+        self.assertEqual(self.tmux.get("@2", "@agent_alert"), "900")
+
+    def test_the_visit_is_timed(self) -> None:
+        self.show("@1")
+        self.sync()
+        self.assertRegex(self.tmux.calls(), r"(?m)^run-shell -b sleep 1\.5; \S*agent-notify sync$")
+
+    def test_the_bar_lists_alerts_newest_first(self) -> None:
+        bar = self.sync()
+        self.assertIn("user|@2", bar)
+        self.assertIn("user|@1", bar)
+        self.assertLess(bar.index("user|@2"), bar.index("user|@1"))
+
+    def test_a_visited_alert_comes_first_in_the_bar(self) -> None:
+        self.show("@1")
+        bar = self.sync()
+        self.assertLess(bar.index("user|@1"), bar.index("user|@2"))
+
+    def visited(self, ago_ms: int) -> str:
+        """The visit of @1 (the newest alert) started `ago_ms` ago; returns when."""
+        started = str(time.time_ns() // 1_000_000 - ago_ms)
+        self.tmux.set("@1", "@agent_alert", "1000")
+        self.tmux.set("@1", "@agent_alert_seen", started)
+        return started
+
+    def test_leaving_before_the_dwell_ends_the_visit_and_keeps_the_alert(self) -> None:
+        self.visited(500)
+        self.sync()  # @9 is on screen
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "1000")
+
+    def test_staying_the_dwell_drops_the_alert(self) -> None:
+        self.visited(1600)
+        self.show("@1")
+        self.sync()
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "")
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+
+    def test_staying_less_than_the_dwell_keeps_the_visit(self) -> None:
+        started = self.visited(500)
+        self.show("@1")
+        self.sync()
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), started)
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "1000")
+
+    def test_a_window_on_an_unfocused_terminal_is_not_visited(self) -> None:
+        self.show("@1", flags="attached,UTF-8")
+        self.sync(navigating=False)
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "500")
+
+    def test_the_terminal_that_navigated_counts_as_looking(self) -> None:
+        """A terminal that never reports focus would otherwise keep every alert forever."""
+        self.show("@1", flags="attached,UTF-8")
+        self.sync()
+        self.assertTrue(self.tmux.get("@1", "@agent_alert_seen").isdigit())
+
+    def test_a_visit_survives_the_terminal_losing_focus(self) -> None:
+        started = self.visited(500)
+        self.show("@1", flags="attached,UTF-8")
+        self.sync(navigating=False)
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), started)
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "1000")
+
+    def test_an_alert_that_arrives_during_a_visit_ends_the_visit(self) -> None:
+        """The visit's wake-up would otherwise drop the new alert together with the one you saw."""
+        self.visited(200)
+        self.tmux.answer("display", [["work"]])
+        self.tmux.answer("list-clients", [])
+        result = subprocess.run([str(AGENT_NOTIFY), "alert", "@1"], env=self.tmux.env, capture_output=True,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.tmux.get("@1", "@agent_alert_seen"), "")
+        self.assertEqual(self.tmux.get("@1", "@agent_alert"), "1000")
+
+    def test_a_new_alert_shows_up_in_the_bar(self) -> None:
+        self.tmux.windows("@1", "@2", "@3")
+        self.tmux.answer("display", [["work"]])
+        self.tmux.answer("list-clients", [])
+        result = subprocess.run([str(AGENT_NOTIFY), "alert", "@3"], env=self.tmux.env, capture_output=True,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("user|@3", self.tmux.get("", "@agent_alert_bar"))
+
+    def test_oldest_goes_to_the_next_oldest_after_a_visit(self) -> None:
+        self.show("@1")
+        self.sync()
+        self.tmux.answer("display", [["@9"]])  # the window on screen
+        result = subprocess.run([str(AGENT_NOTIFY), "oldest", self.CLIENT], env=self.tmux.env, capture_output=True,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"switch-client -c {self.CLIENT} -t @2", self.tmux.calls())
 
 
 class WatcherTest(unittest.TestCase):

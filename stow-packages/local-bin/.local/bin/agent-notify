@@ -7,10 +7,10 @@ screen in a focused terminal (tmux focus-events on) and, for an agent inside a N
 the current buffer. A detached client (OpenCode's `serve --service`) can pass its project with --project and its
 session title with --title: the shared daemon's TMUX_PANE is the pane that started it, not the TUI that triggered
 the event. It then marks the window with @agent_alert (status bar: gold "󰂚 session:window",
-and the window's tab turns gold; tmux hooks drop the mark when you look at it) and notifies every tmux client the
-way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the bell, Alacritty the bell plus a
-desktop notification (notify-send / osascript), anything else (Windows Terminal) the bell. Outside tmux it writes
-the OSC 9 / bell straight to the agent's terminal and lets the terminal decide.
+and the window's tab turns gold; entering the window starts a visit of its alert, see `agent-notify sync`) and
+notifies every tmux client the way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the
+bell, Alacritty the bell plus a desktop notification (notify-send / osascript), anything else (Windows Terminal)
+the bell. Outside tmux it writes the OSC 9 / bell straight to the agent's terminal and lets the terminal decide.
 
 Programs that only ring their own bell (Augment, Gemini) go through tmux: bell-action other rings for windows
 that aren't on screen and marks them, and the alert-bell hook (`agent-notify alert`) rings the clients on other
@@ -19,20 +19,28 @@ sessions. visual-bell stays off: "on" would print "Bell in window N" over the st
 Everything stays inside WSL there: launching powershell.exe from WSL raised malware alerts with the company's IT
 security.
 
-@agent_alert holds the time the window was first marked (epoch seconds), so `agent-notify oldest` (tmux
-Alt+Shift+Up) can jump to the oldest pending alert: the status bar lists alerts by session and window, not by age.
+Entering a window with a pending alert starts a visit of it (`agent-notify sync`, from tmux's hooks for changing
+window or session, selecting a pane and getting the terminal's focus): the alert turns green and goes to the end
+of the queue. Stay 1.5 s and it is gone; leave earlier and it stays there, gold.
+
+@agent_alert holds the time of the alert (epoch milliseconds), so pending alerts form a queue: the status bar
+lists them newest first and `agent-notify oldest` (tmux Alt+Shift+Up) jumps to the oldest.
 
 Usage:
   agent-notify emit --source NAME [--event EVENT] [--message TEXT] [--pid PID] [--project DIR] [--title TITLE]
   agent-notify alert WINDOW_ID              (from tmux's alert-bell hook)
   agent-notify oldest CLIENT                (tmux Alt+Shift+Up: go to the oldest alert)
+  agent-notify sync [CLIENT]                (from tmux's hooks: you may have entered or left a window)
 """
 
 import argparse
+import contextlib
+import fcntl
 import glob
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -43,6 +51,29 @@ LOG = os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
     "agent-notify.log",
 )
+LOCK = os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR")
+    or os.environ.get("XDG_STATE_HOME")
+    or os.path.expanduser("~/.local/state"),
+    "agent-notify.lock",
+)
+
+
+@contextlib.contextmanager
+def queue_lock():
+    """Serializes queue changes between hooks and wake-ups.
+
+    Each visitor reads the screen when it runs, not when its event fired. With the lock, a delayed hook cannot
+    overwrite a newer decision with a state it read before another process changed it (flock is released even
+    if the process dies).
+    """
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    with open(LOCK, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def log(msg):
@@ -438,9 +469,19 @@ def deliver(pane, key, source, text, force):
 
 
 def mark(window):
-    """Sets @agent_alert on `window` to now, keeping the time of an alert that is still pending."""
-    if not tmux("show", "-wqv", "-t", window, "@agent_alert").strip():
-        tmux("set", "-w", "-t", window, "@agent_alert", str(int(time.time())))
+    """Sets @agent_alert on `window` to now and shows it in the bar; an alert that is already pending keeps
+    its time and its place in the queue.
+
+    An alert that arrives while you are visiting the window ends the visit: its wake-up would otherwise drop
+    the new alert together with the one you saw.
+    """
+    with queue_lock():
+        if tmux("show", "-wqv", "-t", window, "@agent_alert").strip():
+            if tmux("show", "-wqv", "-t", window, "@agent_alert_seen").strip():
+                tmux("set", "-w", "-u", "-t", window, "@agent_alert_seen")
+            return
+        tmux("set", "-w", "-t", window, "@agent_alert", str(now_ms()))
+        bar(pending())
 
 
 def alert(args):
@@ -456,17 +497,103 @@ def alert(args):
             notify_terminal(c[0], c[1], f"terminal · {session}", "bell")
 
 
+# ─── sync (tmux hooks: looking at a window with a pending alert) ─────────
+
+DWELL_MS = 1500  # time you must stay in a window for its alert to count as seen
+GOLD = "#[fg=#e0af68#,bg=#16161e#,bold]"
+GREEN = "#[fg=#9ece6a#,bg=#16161e#,bold]"
+
+
+def now_ms():
+    return time.time_ns() // 1_000_000
+
+
+def pending():
+    """[(time, window, visit start or 0)] of every window with a pending @agent_alert, oldest first."""
+    rows = []
+    fmt = SEP.join(("#{@agent_alert}", "#{window_id}", "#{@agent_alert_seen}"))
+    for line in tmux("list-windows", "-a", "-F", fmt).splitlines():
+        at, window, started = line.split(SEP)
+        if at.isdigit():
+            rows.append((int(at), window, int(started) if started.isdigit() else 0))
+    return sorted(rows)
+
+
+def bar(rows):
+    """Rewrites @agent_alert_bar, the alerts of status-right: one "󰂚 session:window" per pending alert,
+    newest first (the end of the queue is the edge away from the clock), green while you visit its window
+    and gold otherwise. Each entry finds its window when tmux draws the line, so it follows renames and
+    disappears with its mark."""
+    # One fragment per window, in queue order:
+    #   #{S:#{W:#{?#{&&:#{@agent_alert},#{==:#{window_id},@12}},#{?#{@agent_alert_seen},<green>,<gold>}#[range=user|@12] 󰂚 #{session_name}:#{window_index}#[norange],}}}
+    # Formats cannot sort a list, so we write the order and find each window (tmux's @N tokens) among ALL
+    # sessions/windows when tmux draws the line: labels stay live (renames, moves) and a missing @agent_alert
+    # hides a stale entry. Styles are inside #{?...}, so their commas are escaped (#,). range=user|<window_id>
+    # is the click target that MouseDown1Status reads from mouse_status_range.
+    entries = []
+    for _, window, _ in reversed(rows):
+        mine = f"#{{==:#{{window_id}},{window}}}"
+        entries.append(
+            f"#{{S:#{{W:#{{?#{{&&:#{{@agent_alert}},{mine}}},"
+            f"#{{?#{{@agent_alert_seen}},{GREEN},{GOLD}}}"
+            f"#[range=user|{window}] 󰂚 #{{session_name}}:#{{window_index}}#[norange],}}}}}}"
+        )
+    tmux("set", "-g", "@agent_alert_bar", "".join(entries))
+
+
+def on_screen(client=""):
+    """(windows on screen, windows on screen of a client that is looking at it: focused, or `client`)."""
+    shown, looking = set(), set()
+    for c in clients():
+        shown.add(c[3])
+        if "focused" in c[2].split(",") or (client and c[0] == client):
+            looking.add(c[3])
+    return shown, looking
+
+
+def sync(args):
+    """A tmux hook: starts, ends or completes the visit of every window with a pending alert.
+
+    You visit such a window when it is on screen of a client that is looking at it: the alert turns green,
+    goes to the end of the queue and a wake-up is scheduled after DWELL_MS. Still on screen then: the
+    alert is gone. Off screen before: the visit ends and the alert stays, gold, where the visit put it.
+    Losing the terminal's focus doesn't end a visit; leaving the window does.
+    """
+    with queue_lock():
+        shown, looking = on_screen(args.client)
+        now = now_ms()
+        rows = pending()
+        newest = rows[-1][0] if rows else 0
+        after = []  # the queue once this hook is done
+        for at, window, started in rows:
+            if not started and window in looking:  # the visit starts
+                at, started = max(now, newest + 1), now
+                me = shlex.quote(os.path.realpath(__file__))
+                tmux("set", "-w", "-t", window, "@agent_alert_seen", str(started))
+                tmux("set", "-w", "-t", window, "@agent_alert", str(at))
+                tmux("run-shell", "-b", f"sleep {DWELL_MS / 1000:g}; {me} sync")
+            elif started and window not in shown:  # left before the dwell
+                started = 0
+                tmux("set", "-w", "-u", "-t", window, "@agent_alert_seen")
+            elif started and now - started >= DWELL_MS:  # stayed the dwell
+                tmux("set", "-w", "-u", "-t", window, "@agent_alert")
+                tmux("set", "-w", "-u", "-t", window, "@agent_alert_seen")
+                continue
+            after.append((at, window, started))
+        bar(sorted(after))
+
+
 # ─── oldest (tmux Alt+Shift+Up) ──────────────────────────────────────────
 
 
 def oldest(args):
     """Switches `client` to the window with the oldest pending alert (@agent_alert or window_bell_flag).
 
-    The window on the client's screen is skipped; the tmux hooks clear the mark of the window it lands on, so
-    pressing again walks the alerts from oldest to newest. A bell without @agent_alert (rung before this mark
-    existed) falls back to window_activity. The global option @agent_alert_return keeps the window you left, for
-    Alt+Shift+Down; chained jumps (@agent_alert_jump) keep the first one, so Down goes back to where you were
-    before the alerts.
+    The window on the client's screen is skipped; the window it lands on is being visited, which sends its alert
+    to the end of the queue, so pressing again walks the alerts from oldest to newest. A bell without @agent_alert
+    (rung before this mark existed) falls back to window_activity. The global option @agent_alert_return keeps the
+    window you left, for Alt+Shift+Down; chained jumps (@agent_alert_jump) keep the first one, so Down goes back
+    to where you were before the alerts.
     """
     current = tmux("display", "-p", "-c", args.client, "#{window_id}").strip()
     fields = ("#{window_id}", "#{@agent_alert}", "#{window_bell_flag}", "#{window_activity}")
@@ -521,8 +648,10 @@ def main():
     a.add_argument("window")
     o = sub.add_parser("oldest", help="go to the window with the oldest alert")
     o.add_argument("client")
+    s = sub.add_parser("sync", help="tmux hooks: you started or stopped looking at an alert window")
+    s.add_argument("client", nargs="?", default="", help="terminal where the change was made, if any")
     args, _ = p.parse_known_args()  # notifier hooks may pass extra placeholders
-    {"emit": emit, "alert": alert, "oldest": oldest}[args.cmd](args)
+    {"emit": emit, "alert": alert, "oldest": oldest, "sync": sync}[args.cmd](args)
 
 
 if __name__ == "__main__":
