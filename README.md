@@ -603,7 +603,9 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 - Windows Terminal plays `woodblock.wav` on the bell (`bellStyle`/`bellSound`). The sound
   lives in `stow-packages/windows-terminal/woodblock.wav`; copy it to
   `C:\Users\<you>\AppData\Local\wt-sounds\` (the path in `settings.json`).
-- Skills: agent-model-audit, agent-sync-neovim
+- Skills: agent-model-audit, agent-sync-neovim, architecture-design, cross-file-analysis,
+  execution-verification, free-disk-space, heavy-refactor, precision-implementation,
+  quick-answers
 - Session picker: reads the OpenCode SQLite DB, so `sqlite3` is installed with the
   `opencode`/`lazyvim` stow packages (`conditional_system_packages`)
 - Theme: custom tokyonight
