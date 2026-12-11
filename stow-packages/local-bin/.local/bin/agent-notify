@@ -2,12 +2,12 @@
 """One notification path for every coding agent (Claude, OpenCode, Augment, Gemini...) on Linux, WSL and macOS.
 
 `agent-notify emit` is how a client subscribes (Claude's transcript watcher, OpenCode's notifier hook). It finds
-the agent's tmux pane and does nothing when you are watching it: the pane is the active pane of the window on
-screen in a focused terminal (tmux focus-events on) and, for an agent inside a Neovim :terminal, that terminal is
-the current buffer. A detached client (OpenCode's `serve --service`) can pass its project with --project and its
-session title with --title: the shared daemon's TMUX_PANE is the pane that started it, not the TUI that triggered
-the event. It then marks the window with @agent_alert (status bar: gold "󰂚 session:window",
-and the window's tab turns gold; entering the window starts a visit of its alert, see `agent-notify sync`) and
+the agent's tmux pane. When you are watching it (the pane is active in the window on screen of a focused terminal,
+tmux focus-events on, and an agent inside a Neovim :terminal is the current buffer), it starts a silent visit of
+the window's alert: green, at the end of the queue, gone after 1.5 s unless you leave the window. A detached client
+(OpenCode's `serve --service`) can pass its project with --project and its session title with --title: the shared
+daemon's TMUX_PANE is the pane that started it, not the TUI that triggered the event. Otherwise it marks the
+window with @agent_alert (status bar: gold "󰂚 session:window", and the window's tab turns gold) and
 notifies every tmux client the way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the
 bell, Alacritty the bell plus a desktop notification (notify-send / osascript), anything else (Windows Terminal)
 the bell. Outside tmux it writes the OSC 9 / bell straight to the agent's terminal and lets the terminal decide.
@@ -19,9 +19,10 @@ sessions. visual-bell stays off: "on" would print "Bell in window N" over the st
 Everything stays inside WSL there: launching powershell.exe from WSL raised malware alerts with the company's IT
 security.
 
-Entering a window with a pending alert starts a visit of it (`agent-notify sync`, from tmux's hooks for changing
-window or session, selecting a pane and getting the terminal's focus): the alert turns green and goes to the end
-of the queue. Stay 1.5 s and it is gone; leave earlier and it stays there, gold.
+Entering a window with a pending alert, or an agent finishing while you watch it, starts a visit of it
+(`agent-notify sync`, from tmux's hooks for changing window or session, selecting a pane and getting the
+terminal's focus): the alert turns green and goes to the end of the queue. Stay 1.5 s and it is gone; leave
+earlier and it stays there, gold.
 
 @agent_alert holds the time of the alert (epoch milliseconds), so pending alerts form a queue: the status bar
 lists them newest first and `agent-notify oldest` (tmux Alt+Shift+Up) jumps to the oldest.
@@ -434,7 +435,8 @@ def deliver(pane, key, source, text, force):
     """Notifies every tmux client about `pane`, unless you are watching it or `key` is a duplicate.
 
     Watching: the pane is the active pane of the window on screen in a focused terminal, and (force) the agent
-    isn't in a Neovim :terminal hidden behind another buffer.
+    isn't in a Neovim :terminal hidden behind another buffer. A watched event is not dropped: it starts a silent
+    visit of the window's alert (green, at the end of the queue, gone after DWELL_MS unless you leave first).
     """
     if duplicate(pane, key):
         log(f"  {pane}: {key} already notified, skipped")
@@ -457,7 +459,10 @@ def deliver(pane, key, source, text, force):
         and any(c[3] == window and "focused" in c[2].split(",") for c in cs)
     )
     if watching:
-        log(f"  {label}: you are watching it, skipped")
+        client = next(c[0] for c in cs if c[3] == window and "focused" in c[2].split(","))
+        log(f"  {label}: you are watching it, silent visit")
+        mark(window)
+        sync_client(client)
         return
     log(f"  {label}: notified {len(cs)} client(s)")
     mark(window)
@@ -552,7 +557,12 @@ def on_screen(client=""):
 
 
 def sync(args):
-    """A tmux hook: starts, ends or completes the visit of every window with a pending alert.
+    """A tmux hook: starts, ends or completes the visit of every window with a pending alert."""
+    sync_client(args.client)
+
+
+def sync_client(client=""):
+    """Starts, ends or completes visits for the terminal where a change was made.
 
     You visit such a window when it is on screen of a client that is looking at it: the alert turns green,
     goes to the end of the queue and a wake-up is scheduled after DWELL_MS. Still on screen then: the
@@ -560,7 +570,7 @@ def sync(args):
     Losing the terminal's focus doesn't end a visit; leaving the window does.
     """
     with queue_lock():
-        shown, looking = on_screen(args.client)
+        shown, looking = on_screen(client)
         now = now_ms()
         rows = pending()
         newest = rows[-1][0] if rows else 0
@@ -623,7 +633,7 @@ def main():
     p = argparse.ArgumentParser(description=(__doc__ or "agent-notify").splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser(
-        "emit", help="notify about the calling agent unless you are watching it"
+        "emit", help="notify about the calling agent (a silent visit when you are watching it)"
     )
     e.add_argument("--source", required=True)
     e.add_argument("--event", default="done")

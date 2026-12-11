@@ -97,6 +97,7 @@ class FakeTmux:
             **os.environ,
             "FAKE_TMUX_DIR": str(tmp),
             "XDG_STATE_HOME": str(tmp),
+            "XDG_RUNTIME_DIR": str(tmp),
             "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}",
         }
 
@@ -141,6 +142,7 @@ class EmitTest(unittest.TestCase):
         self.agent_master, self.agent_slave = pty.openpty()  # the agent's terminal (a tmux pane)
         self.client_master, self.client_slave = pty.openpty()  # the terminal tmux runs in
         self.tmux.answer("list-panes", [[os.ttyname(self.agent_slave), "%1", "opencode", "/project", ""]])
+        self.tmux.windows("@3")
         self.agents: list[subprocess.Popen] = []
         self.extra_fds: list[int] = []
         self.agent = self.start_agent(self.agent_slave)
@@ -183,19 +185,59 @@ class EmitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return read_pty(self.client_master, 0.5)
 
-    def test_watching_the_agent_notifies_nothing(self) -> None:
+    def sync(self, window="@3", flags="attached,focused,UTF-8") -> None:
+        """Runs the hook after putting `window` on screen of the terminal tmux runs in."""
+        tty = os.ttyname(self.client_slave)
+        self.tmux.answer("list-clients", [[tty, "xterm-256color", flags, window, "work"]])
+        result = subprocess.run([str(AGENT_NOTIFY), "sync", tty], env=self.tmux.env, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_watching_the_agent_starts_a_silent_green_visit(self) -> None:
         self.assertEqual(self.emit(), b"")
-        self.assertNotIn("@agent_alert", self.tmux.calls())
+        self.assertTrue(self.tmux.get("@3", "@agent_alert").isdigit())
+        self.assertTrue(self.tmux.get("@3", "@agent_alert_seen").isdigit())
+        self.assertIn("user|@3", self.tmux.get("", "@agent_alert_bar"))
+        self.assertRegex(self.tmux.calls(), r"(?m)^run-shell -b sleep 1\.5; \S*agent-notify sync$")
+
+    def test_leaving_the_watched_window_keeps_the_silent_alert_gold(self) -> None:
+        self.emit()
+        self.assertTrue(self.tmux.get("@3", "@agent_alert").isdigit())
+        self.sync(window="@1")
+        self.assertTrue(self.tmux.get("@3", "@agent_alert").isdigit())
+        self.assertEqual(self.tmux.get("@3", "@agent_alert_seen"), "")
+        self.assertIn("user|@3", self.tmux.get("", "@agent_alert_bar"))
+
+    def test_staying_in_the_watched_window_drops_the_silent_alert(self) -> None:
+        self.emit()
+        self.assertTrue(self.tmux.get("@3", "@agent_alert").isdigit())
+        self.tmux.set("@3", "@agent_alert_seen", str(time.time_ns() // 1_000_000 - 1600))
+        self.sync()
+        self.assertEqual(self.tmux.get("@3", "@agent_alert"), "")
+        self.assertEqual(self.tmux.get("@3", "@agent_alert_seen"), "")
+
+    def test_a_new_watched_alert_restarts_the_visit_at_the_end_of_the_queue(self) -> None:
+        self.tmux.set("@2", "@agent_alert", str(time.time_ns() // 1_000_000 - 1000))
+        self.assertEqual(self.emit(event="permission"), b"")
+        first_seen = self.tmux.get("@3", "@agent_alert_seen")
+        self.assertTrue(first_seen.isdigit())
+        self.tmux.set("@3", "@agent_alert_seen", str(time.time_ns() // 1_000_000 - 500))
+        self.assertEqual(self.emit(event="done"), b"")
+        self.assertNotEqual(self.tmux.get("@3", "@agent_alert_seen"), first_seen)
+        self.assertTrue(self.tmux.get("@3", "@agent_alert_seen").isdigit())
+        self.assertGreater(int(self.tmux.get("@3", "@agent_alert")), int(self.tmux.get("@2", "@agent_alert")))
 
     def test_unfocused_terminal_rings_and_marks_the_window(self) -> None:
         self.assertEqual(self.emit(client_flags="attached,UTF-8"), b"\x07")
         self.assertIn("set -w -t @3 @agent_alert 1", self.tmux.calls())
+        self.assertEqual(self.tmux.get("@3", "@agent_alert_seen"), "")
 
     def test_other_window_on_screen_rings(self) -> None:
         self.assertEqual(self.emit(client_window="@1"), b"\x07")
+        self.assertEqual(self.tmux.get("@3", "@agent_alert_seen"), "")
 
     def test_inactive_pane_of_the_window_on_screen_rings(self) -> None:
         self.assertEqual(self.emit(pane_active="0"), b"\x07")
+        self.assertEqual(self.tmux.get("@3", "@agent_alert_seen"), "")
 
     def test_ghostty_gets_an_osc9_notification(self) -> None:
         out = self.emit(client_window="@1", term="xterm-ghostty")

@@ -552,9 +552,10 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 - Agent notifications (Linux, WSL, macOS; any terminal): a client subscribes through
   `~/.local/bin/agent-notify emit --source NAME --event EVENT` (with `--project DIR` and
   `--title` when it runs detached from the agent's terminal). It finds the agent's tmux
-  pane and does nothing when you are watching it (the pane is the active pane of the
-  window on screen, the terminal has focus — tmux `focus-events on` — and, inside a
-  Neovim `:terminal`, that terminal is the current buffer). Otherwise it marks the window
+  pane. When you are watching it (the pane is active in the window on screen of a focused
+  terminal — tmux `focus-events on` — and, inside a Neovim `:terminal`, that terminal is the
+  current buffer), it starts a silent green visit of the alert instead of ringing. Otherwise
+  it marks the window
   with `@agent_alert` (gold `󰂚 session:window` next to the date and a gold window
   tab) and notifies every tmux client, in any session, the
   way its terminal supports: Ghostty gets an OSC 9 desktop notification plus the bell,
@@ -567,10 +568,10 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   launches `powershell.exe` from WSL (it raised malware alerts with the company's IT
   security).
 - Alert visits: the status bar lists pending alerts newest first, from the edge away from the
-  date. Entering a window with an alert starts a visit of it (`agent-notify sync`, from tmux's
-  hooks for changing window or session, selecting a pane and getting the terminal's focus): the
-  alert turns green and goes to the end of the queue, so `Alt+Shift+Up` leaves it for last. Stay
-  1.5 s and the alert is gone; leave earlier and it stays there, gold.
+  date. Entering a window with an alert, or an agent finishing while you watch it, starts a
+  visit (`agent-notify sync`; the watched case is silent): the alert turns green and goes to
+  the end of the queue, so `Alt+Shift+Up` leaves it for last. Stay 1.5 s and the alert is gone;
+  leave earlier and it stays there, gold.
 - OpenCode: `post-install` writes a machine-local `~/.config/opencode/opencode-notifier.json`
   whose `command` hook runs `agent-notify emit --source opencode` (the plugin's own
   `bell` writes to a stdout that doesn't reach OpenCode's terminal). `suppressWhenFocused`
