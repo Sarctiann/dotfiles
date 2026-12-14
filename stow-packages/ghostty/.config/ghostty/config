@@ -36,9 +36,12 @@ confirm-close-surface = false
 # --- Bell ---
 # Ghostty disables bell audio by default (no-system,no-audio) and `audio` with no path is silent. agent-notify
 # rings the bell on the client's terminal for agent alerts; the system beep stays off to avoid doubling it.
-# The sound is relative to this file (the same woodblock Windows Terminal plays).
+# The sound is relative to this file. Available sounds: sounds/Tink.wav (default),
+# sounds/woodblock.wav (the one Windows Terminal plays), sounds/Purr.wav. To pick a
+# different one on a machine without touching this file, override bell-audio-path
+# in local_config (gitignored).
 bell-features = audio,attention,title,no-system,no-border
-bell-audio-path = woodblock.wav
+bell-audio-path = sounds/Tink.wav
 
 # --- Keybindings ---
 keybind = shift+enter=text:\x1b[13;2u

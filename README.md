@@ -600,6 +600,10 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   transcript is matched to the claude that writes it (it keeps
   `<tmp>/claude-<uid>/<project>/<session id>/` open), falling back to every claude in the
   session's starting cwd. Decisions are logged to `~/.local/state/agent-notify.log`.
+- Ghostty plays `sounds/Tink.wav` on the bell by default (`bell-audio-path` in the tracked
+  `config`). `sounds/woodblock.wav` and `sounds/Purr.wav` are also available; to use another
+  sound on one machine without changing the shared config, set `bell-audio-path` in
+  `local_config` (gitignored, loaded after `config`).
 - Windows Terminal plays `woodblock.wav` on the bell (`bellStyle`/`bellSound`). The sound
   lives in `stow-packages/windows-terminal/woodblock.wav`; copy it to
   `C:\Users\<you>\AppData\Local\wt-sounds\` (the path in `settings.json`).
