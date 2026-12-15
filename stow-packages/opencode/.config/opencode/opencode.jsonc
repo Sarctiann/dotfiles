@@ -107,6 +107,13 @@
         "type": "local",
         "command": ["npx", "@playwright/mcp@latest"],
       },
+      "s2e": {
+        "type": "local",
+        "command": [
+          "/Users/sebastianrodriguezcapurro/.cache/cargo-target/release/bundle/macos/s2eUI.app/Contents/MacOS/s2e-app",
+          "mcp",
+        ],
+      },
       "augment-context-engine": {
         "type": "local",
         "command": ["auggie", "--mcp", "--mcp-auto-workspace"],
