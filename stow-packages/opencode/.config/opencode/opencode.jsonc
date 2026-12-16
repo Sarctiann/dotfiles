@@ -110,7 +110,7 @@
       "s2e": {
         "type": "local",
         "command": [
-          "/Users/sebastianrodriguezcapurro/.cache/cargo-target/release/bundle/macos/s2eUI.app/Contents/MacOS/s2e-app",
+          "/Applications/s2eUI.app/Contents/MacOS/s2e-app",
           "mcp",
         ],
       },
