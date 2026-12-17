@@ -14,6 +14,15 @@ local plugin_spec = {
       },
     },
   },
+  {
+    "nvim-lualine/lualine.nvim",
+    opts = function(_, opts)
+      local target = opts.sections.lualine_x or opts.sections.lualine_y
+      if target then
+        table.insert(target, require("mojo.adapters.lualine").section())
+      end
+    end,
+  },
 }
 
 if plugin_dir and vim.fn.isdirectory(plugin_dir) == 1 then
