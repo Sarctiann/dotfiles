@@ -12,6 +12,8 @@ display:
   interface: tui
   language: es
   inline_images: kitty
+  pet:
+    slug: iris
 
 memory:
   memory_enabled: true
@@ -43,3 +45,26 @@ approvals:
 
 command_allowlist:
   - chmod +x followed by immediate execution
+
+plugins:
+  enabled:
+    - google
+    - hermes-mobile-app-connector
+    - qqbot
+    - weixin
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+
+web:
+  backend: tavily
+
+platforms:
+  discord:
+    home_channel:
+      platform: discord
+      chat_id: '1584676975270953104'
+      name: Iris DM
+      user_id: '780260362318381056'
