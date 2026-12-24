@@ -9,7 +9,7 @@ model:
 
 display:
   skin: iris
-  interface: tui
+  interface: cli
   language: es
   inline_images: kitty
   pet:
@@ -33,6 +33,7 @@ agent:
 voice:
   auto_tts_mode: all
   auto_tts: true
+  start_enabled: true
   instructions: Reply in Spanish, warm and concise; keep spoken replies to one to three short sentences.
   record_key: alt+space
 

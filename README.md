@@ -644,8 +644,14 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   `stow-packages/hermes/`.
 - **Secrets and state** (`~/.hermes/.env`, `auth.json`, `state.db`, sessions, logs, caches)
   are never tracked or copied.
-- **Alias**: `iris` launches the Hermes Ink TUI (`hermes --tui`); plain `hermes` keeps the
-  behavior configured in `config.yaml`.
+- **Commands**: a `hermes` shell function makes the bare command open stock Hermes
+  (classic prompt_toolkit CLI with the `default` skin): it runs
+  `hermes --cli --skin default` for `hermes` / `hermes chat ...` and passes every
+  other subcommand through unchanged. The `iris` alias launches the personalized
+  Ink TUI (`hermes --tui --skin iris`); `voice.start_enabled: true` in the curated
+  config makes TUI sessions start with `/voice on` already active.
+  The `--skin` flag and `voice.start_enabled` are local patches on the
+  `~/.hermes/hermes-agent` checkout (`5ca87be7d8` and `c82460b2d5`).
 
 ### Multi-Client Skill Synchronization
 

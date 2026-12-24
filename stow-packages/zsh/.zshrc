@@ -146,7 +146,18 @@ alias auggie="nvm use default && auggie"
 alias auggie-work="auggie --augment-cache-dir $COMPANY_DIR/.augment_work_profile"
 alias Claude="claude --dangerously-skip-permissions"
 alias oc="opencode"
-alias iris='hermes --tui'
+# Hermes: plain stock Hermes (classic CLI, default skin) vs the Iris TUI
+hermes() {
+  if [[ $# -eq 0 ]]; then
+    command hermes --cli --skin default
+  elif [[ $1 == "chat" ]]; then
+    shift
+    command hermes --cli --skin default chat "$@"
+  else
+    command hermes "$@"
+  fi
+}
+alias iris='command hermes --tui --skin iris'
 alias devlights-info="bat $DOCS_DIR/MarkdownNotes/MISC/DEVLIGHTS_FISCAL.md"
 alias tmux-help='bat -l markdown ~/.config/tmux/help.txt'
 
