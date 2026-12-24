@@ -57,7 +57,7 @@ As a macOS and Linux user, I have a strong affinity for terminal interfaces and 
 
 Before installing this configuration, ensure you have:
 
-- **Neovim** (version 0.9.0 or higher)
+- **Neovim** (version 0.11.2 or higher)
 - **Git** (for cloning the repository and plugin management)
 - **A terminal emulator** (Alacritty recommended, see [Recommendations](#recommendations))
 - **A Nerd Font** (CodeNewRoman NF recommended, see [Recommendations](#recommendations))
