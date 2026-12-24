@@ -89,6 +89,14 @@ stow-packages/claude/.claude/shell-snapshots/
 stow-packages/claude/.claude/todos/
 stow-packages/claude/.claude/tasks/
 
+# Hermes secrets/state (stow package) — never track
+stow-packages/hermes/.hermes/.env
+stow-packages/hermes/.hermes/auth.json
+stow-packages/hermes/.hermes/state.db*
+stow-packages/hermes/.hermes/sessions/
+stow-packages/hermes/.hermes/logs/
+stow-packages/hermes/.hermes/cache/
+
 # Repo artifacts
 manifest.json
 dotfiles-manifest.json

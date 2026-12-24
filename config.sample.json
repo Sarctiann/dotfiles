@@ -69,6 +69,9 @@
       "brew": ["openssl@3", "libyaml", "readline"]
     }
   },
+  "hermes": {
+    "enabled": true
+  },
   "stow": {
     "enabled": true,
     "ghostty_or_windowsTerminal": true,
@@ -89,6 +92,7 @@
       "augment": [],
       "gemini": [],
       "claude": [],
+      "hermes": [],
       "local-bin": [],
       "lazygit": [],
       "lazydocker": [],
@@ -97,6 +101,7 @@
   },
   "step_deps": {
       "CLI tools": ["lazyvim", "bat"],
+      "Hermes": ["hermes"],
       "NPM packages": ["lazyvim", "zsh"],
       "Runtimes": ["lazyvim", "opencode", "claude", "zsh"],
     "Post-install": ["tmux", "windows-terminal"]

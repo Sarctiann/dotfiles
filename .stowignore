@@ -20,3 +20,7 @@
 **/.claude/shell-snapshots/
 **/.claude/todos/
 **/.claude/tasks/
+
+# Hermes config is copied by hermes_setup.py, never symlinked: Hermes rewrites
+# its config at runtime and a symlink would make it write into the repo.
+**/.hermes/config.yaml

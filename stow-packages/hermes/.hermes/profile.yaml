@@ -1,0 +1,9 @@
+ui_meta:
+  hermes-bots:
+    color: '#00f2f2'
+    custom: true
+    shape: orb:30
+    imageKind: photo
+_ui_meta_revisions:
+  hermes-bots: 5
+display_name: Iris

@@ -235,8 +235,8 @@ The installer detects WSL, uses `apt` for bootstrap packages, and sets up Window
 │  Augment (auggie) user-level +          │
 │    work-profile (neovim-deployed),      │
 │  Gemini CLI (stow-managed),             │
-│  Neovim MCP integration across all      │
-│  three clients                          │
+│  Hermes Agent / Iris (curated config),  │
+│  Neovim MCP integration across clients  │
 └─────────────────────────────────────────┘
 ```
 
@@ -270,6 +270,7 @@ dotfiles/
 │   ├── opencode/           ← OpenCode config (agents, skills, themes, quota, notifier)
 │   ├── augment/            ← Augment user-level config (AGENTS.md, skills)
 │   ├── gemini/             ← Gemini CLI config (policies, custom-skills)
+│   ├── hermes/             ← Hermes Agent curated config, SOUL, iris skin, custom skills
 │   ├── bat/                ← bat theme (.config/bat/config)
 │   ├── lazygit/            ← lazygit config with tokyonight theme
 │   ├── lazydocker/         ← lazydocker config with tokyonight theme
@@ -294,6 +295,7 @@ dotfiles/
 │   ├── gh_releases.py      ← GitHub release binary installer
 │   ├── fonts.py            ← Nerd Font installer
 │   ├── stow.py             ← symlink management
+│   ├── hermes_setup.py     ← applies curated Hermes config (never symlinked)
 │   ├── manifest.py         ← tracks installed vs pre-existing for safe uninstall
 │   ├── cli_tools.py        ← CLI tools aggregator
 │   ├── npm_packages.py     ← npm global packages (auggie, gemini-cli)
@@ -320,11 +322,12 @@ Stage 1 handles the absolute minimum to get Python running. `stow`, `curl`, and 
 2.  **CLI tools** — neovim, ripgrep, fd, bat, lazygit, lazydocker, lazysql, gh, fzf, yazi
 3.  **Fonts** — installs the Nerd Font specified by `terminal_font` in `config.json`
 4.  **Stow** — creates symlinks for all stow packages
-5.  **Git config** — prompts for identity vars, generates `~/.gitconfig` via `sync_git_config.py`
-6.  **Runtimes** — nvm + Node LTS, Bun, Rust (rustup), OpenCode, uv
-7.  **NPM packages** — auggie, gemini-cli (via bun, fallback npm)
-8.  **Post-install** — TPM, Windows Terminal sync (WSL), WSL-only scripts from `wsl-bin/`, terminal font overrides
-9.  **Verify** — checks essential commands are in PATH
+5.  **Hermes** — copies the curated Hermes config into `~/.hermes/` when Hermes is installed and `hermes.enabled` is true
+6.  **Git config** — prompts for identity vars, generates `~/.gitconfig` via `sync_git_config.py`
+7.  **Runtimes** — nvm + Node LTS, Bun, Rust (rustup), OpenCode, uv
+8.  **NPM packages** — auggie, gemini-cli (via bun, fallback npm)
+9.  **Post-install** — TPM, Windows Terminal sync (WSL), WSL-only scripts from `wsl-bin/`, terminal font overrides
+10. **Verify** — checks essential commands are in PATH
 
 `config.json` is gitignored so each machine keeps its own choices; `config.sample.json` is the tracked template. If `config.json` is missing, the installer warns and asks before creating it from the sample (without a terminal it warns and continues). New options added to the sample are not merged into an existing `config.json`: copy them over by hand.
 
@@ -382,6 +385,7 @@ Regardless of `--just`, these steps always execute:
 | Pipeline step | Needed by                                           |
 | ------------- | --------------------------------------------------- |
 | CLI tools     | lazyvim, bat                                        |
+| Hermes        | hermes                                              |
 | NPM packages  | lazyvim, zsh                                        |
 | Runtimes      | lazyvim, opencode, zsh                              |
 | Post-install  | tmux, ghostty, alacritty, wezterm, windows-terminal |
@@ -625,6 +629,23 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 - **Policy** (`~/.gemini/policies/default.md`): stow-managed, loaded via `gemini --policy ...`
 - **Skills** (`~/.gemini/custom-skills/`): stow-managed via `stow-packages/gemini/`, linked
   to `~/.gemini/skills/` via `gemini skills link`
+
+### Hermes Agent (Iris)
+
+- **Config** (`~/.hermes/config.yaml`): curated copy from
+  `stow-packages/hermes/.hermes/config.yaml`, applied by `tools_management/hermes_setup.py`.
+  It is copied rather than stow-symlinked because Hermes rewrites its config at runtime.
+  If the destination already exists and differs, the installer backs it up to
+  `~/.local/share/dotfiles/backups/hermes/` and records it in the manifest; uninstall
+  restores it. The step is gated by `hermes.enabled` in `config.json` and skipped with a
+  notice when `~/.hermes` is absent (Hermes not installed).
+- **Read-only files** (`~/.hermes/SOUL.md`, `profile.yaml`, `skins/iris.yaml`, and the
+  custom skills `opencode`, `cauce-framework`, `sarc-language`): stow-symlinked via
+  `stow-packages/hermes/`.
+- **Secrets and state** (`~/.hermes/.env`, `auth.json`, `state.db`, sessions, logs, caches)
+  are never tracked or copied.
+- **Alias**: `iris` launches the Hermes Ink TUI (`hermes --tui`); plain `hermes` keeps the
+  behavior configured in `config.yaml`.
 
 ### Multi-Client Skill Synchronization
 

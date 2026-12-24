@@ -1,0 +1,66 @@
+name: iris
+description: Tokyo Night palette, Iris branding + compact Iris banner
+colors:
+  background: '#1a1b26'
+  ui_accent: '#ff9e64'
+  banner_accent: '#ff9e64'
+  ui_primary: '#c0caf5'
+  banner_title: '#bb9af7'
+  ui_text: '#c0caf5'
+  banner_text: '#c0caf5'
+  banner_dim: '#a9b1d6'
+  ui_border: '#3b4261'
+  banner_border: '#3b4261'
+  ui_ok: '#9ece6a'
+  ui_warn: '#e0af68'
+  ui_error: '#f7768e'
+  ui_label: '#7aa2f7'
+  ui_tool: '#7dcfff'
+  ui_thinking: '#a9b1d6'
+  diff_added: '#283b3a'
+  diff_removed: '#392a35'
+  diff_added_word: '#9ece6a'
+  diff_removed_word: '#f7768e'
+  syntax_string: '#9ece6a'
+  syntax_number: '#ff9e64'
+  syntax_keyword: '#bb9af7'
+  syntax_comment: '#565f89'
+  prompt: '#c0caf5'
+  input_rule: '#3b4261'
+  response_border: '#bb9af7'
+  shell_dollar: '#9ece6a'
+  selection_bg: '#33467c'
+  session_label: '#ff9e64'
+  session_border: '#3b4261'
+  status_bar_bg: '#16161e'
+  status_bar_text: '#a9b1d6'
+  status_bar_strong: '#ff9e64'
+  status_bar_dim: '#565f89'
+  status_bar_good: '#9ece6a'
+  status_bar_warn: '#e0af68'
+  status_bar_bad: '#ff9e64'
+  status_bar_critical: '#f7768e'
+  completion_menu_bg: '#1f2335'
+  completion_menu_current_bg: '#292e42'
+  completion_menu_meta_bg: '#1f2335'
+  completion_menu_meta_current_bg: '#2f3f66'
+  voice_status_bg: '#16161e'
+light_colors: {}
+spinner: {}
+branding:
+  agent_name: Iris
+  welcome: Welcome to Iris! Type your message or /help for commands.
+  goodbye: Goodbye! ☤
+  response_label: ' ☤ Iris '
+  prompt_symbol: ❯
+  help_header: (^_^)? Available Commands
+tool_prefix: ┊
+banner_logo: "[#bb9af7]██╗ ██████╗  ██╗ ███████╗[/]\n[#bb9af7]██║ ██╔══██╗ ██║ ██╔════╝[/]\n\
+  [#7aa2f7]██║ ██████╔╝ ██║ ███████╗[/]\n[#7aa2f7]██║ ██╔══██╗ ██║ ╚════██║[/]\n[#7dcfff]██║
+  ██║  ██║ ██║ ███████║[/]\n[#7dcfff]╚═╝ ╚═╝  ╚═╝ ╚═╝ ╚══════╝[/]"
+banner_hero: "[#bb9af7]   ✦   [/]\n[#7dcfff] ✦   ✦ [/]\n[#bb9af7]   ✦   [/]\n[#7dcfff]\
+  \  ✧ ✧  [/]"
+# Machine-local asset; skipped gracefully if absent on a fresh install.
+banner_avatar: ~/.hermes/assets/iris-avatar-animated-1024.webp
+banner_avatar_persistent: true
+banner_compact: false

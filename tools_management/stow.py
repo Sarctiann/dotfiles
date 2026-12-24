@@ -11,6 +11,14 @@ BACKUP_DIR = Path.home() / ".local" / "share" / "dotfiles" / "backups"
 STOWIGNORE_PATH = DOTFILES_DIR / ".stowignore"
 
 
+def _hermes_package_ready(config: dict) -> tuple[bool, str]:
+    if not config.get("hermes", {}).get("enabled", False):
+        return False, "hermes.enabled is false"
+    if not (Path.home() / ".hermes").is_dir():
+        return False, "~/.hermes not found (Hermes Agent not installed)"
+    return True, ""
+
+
 def _load_stowignore() -> list[str]:
     if not STOWIGNORE_PATH.exists():
         return []
@@ -310,6 +318,11 @@ def stow_packages(config: dict, mode: str = "install") -> None:
                     if not wezterm_enabled:
                         print(f"   (skipped {pkg_name} — not selected)")
                         continue
+            if pkg_name == "hermes":
+                ready, reason = _hermes_package_ready(config)
+                if not ready:
+                    print(f"   (skipped hermes — {reason})")
+                    continue
             if pkg_name == "windows-terminal":
                 continue
             if pkg_name == "lazyvim":
@@ -350,6 +363,11 @@ def stow_packages(config: dict, mode: str = "install") -> None:
                 if not wezterm_enabled:
                     print(f"   (skipped {pkg_name} — not selected)")
                     continue
+        if pkg_name == "hermes":
+            ready, reason = _hermes_package_ready(config)
+            if not ready:
+                print(f"   (skipped hermes — {reason})")
+                continue
         if pkg_name == "windows-terminal":
             continue
         if pkg_name == "lazyvim":

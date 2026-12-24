@@ -146,6 +146,7 @@ alias auggie="nvm use default && auggie"
 alias auggie-work="auggie --augment-cache-dir $COMPANY_DIR/.augment_work_profile"
 alias Claude="claude --dangerously-skip-permissions"
 alias oc="opencode"
+alias iris='hermes --tui'
 alias devlights-info="bat $DOCS_DIR/MarkdownNotes/MISC/DEVLIGHTS_FISCAL.md"
 alias tmux-help='bat -l markdown ~/.config/tmux/help.txt'
 

@@ -14,6 +14,7 @@ from cli_tools import install_cli_tools
 from core import DOTFILES_DIR, detect_arch, detect_os, is_wsl
 from fonts import install_fonts
 from git_setup import git_setup
+from hermes_setup import run_hermes_setup
 from npm_packages import install_npm_packages
 from post_install import run_post_install
 from runtimes import install_runtimes
@@ -31,6 +32,7 @@ INSTALL_STEPS = [
     ("CLI tools", install_cli_tools),
     ("Fonts", install_fonts),
     ("Stow symlinks", stow_packages),
+    ("Hermes", run_hermes_setup),
     ("Git config", git_setup),
     ("Runtimes", install_runtimes),
     ("NPM packages", install_npm_packages),
@@ -43,6 +45,7 @@ UNINSTALL_STEPS = [
     ("NPM packages", install_npm_packages),
     ("Runtimes", install_runtimes),
     ("Git config", git_setup),
+    ("Hermes", run_hermes_setup),
     ("Stow symlinks", stow_packages),
     ("Fonts", install_fonts),
     ("CLI tools", install_cli_tools),
@@ -234,8 +237,9 @@ def cmd_uninstall(args: argparse.Namespace) -> None:
 
     for label, fn in UNINSTALL_STEPS:
         if core.STOW_PLAN is not None and label != "Stow symlinks":
-            print("   (skipped — --just mode)")
-            continue
+            if label != "Hermes" or "hermes" not in core.STOW_PLAN:
+                print("   (skipped — --just mode)")
+                continue
         if core.INTERACTIVE and not core.confirm(f"▶ {label}?"):
             continue
         banner(label)

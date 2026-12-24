@@ -1,0 +1,45 @@
+# Curated Hermes Agent configuration (applied by the dotfiles installer).
+# Hermes rewrites ~/.hermes/config.yaml at runtime, so this file is copied by
+# tools_management/hermes_setup.py rather than stow-symlinked.
+# Secrets belong in ~/.hermes/.env and ~/.hermes/auth.json, never here.
+
+model:
+  default: "deepseek-v4.1-flash"
+  provider: "opencode-go"
+
+display:
+  skin: iris
+  interface: tui
+  language: es
+  inline_images: kitty
+
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  prefetch_spill_enabled: false
+  memory_char_limit: 2200
+  user_char_limit: 1375
+  nudge_interval: 10
+
+agent:
+  reasoning_effort: "medium"
+  coding_instructions: >-
+    For coding/development tasks, dispatch the work to the OpenCode CLI in the
+    background (one fresh session per task) instead of implementing inline, so
+    this conversation stays free; verify its report before confirming.
+
+voice:
+  auto_tts_mode: all
+  auto_tts: true
+  instructions: Reply in Spanish, warm and concise; keep spoken replies to one to three short sentences.
+  record_key: alt+space
+
+tts:
+  edge:
+    voice: es-AR-ElenaNeural
+
+approvals:
+  destructive_slash_confirm: false
+
+command_allowlist:
+  - chmod +x followed by immediate execution

@@ -28,6 +28,7 @@ def create() -> dict:
             "zsh_plugins_installed": [],
             "wsl_scripts_linked": [],
         },
+        "hermes": {"applied": [], "backups": {}},
     }
 
 
@@ -94,7 +95,8 @@ STEP_CONFIG_KEYS: dict[str, list[str]] = {
     "System packages": ["system_packages", "conditional_system_packages", "ruby"],
     "CLI tools": ["cli_tools"],
     "Fonts": ["terminal_font"],
-    "Stow symlinks": ["stow"],
+    "Stow symlinks": ["stow", "hermes"],
+    "Hermes": ["hermes"],
     "Git config": [],
     "Runtimes": ["runtimes", "ruby"],
     "NPM packages": ["npm_packages"],
