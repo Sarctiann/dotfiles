@@ -69,3 +69,10 @@ platforms:
       chat_id: '1584676975270953104'
       name: Iris DM
       user_id: '780260362318381056'
+
+mcp_servers:
+  s2e:
+    command: /Applications/s2eUI.app/Contents/MacOS/s2e-app
+    args:
+      - mcp
+    enabled: true
