@@ -1,13 +1,14 @@
 local DOCS_DIR = os.getenv("DOCS_DIR")
 local plugin_dir = DOCS_DIR and (DOCS_DIR .. "/SARCTIANN/LuaCode/custom_plugins/sarc-lang.nvim/") or nil
 
+-- Loaded eagerly: the plugin registers the `sarc` filetype itself, so a
+-- FileType-based lazy trigger would deadlock.
 local plugin_spec = {
   --- @module "sarc"
   {
     "Sarctiann/sarc-lang.nvim",
     name = "sarc-lang.nvim",
     main = "sarc",
-    ft = "sarc",
     --- @type Sarc-lang.Config
     opts = {},
   },
