@@ -36,6 +36,7 @@ voice:
   start_enabled: true
   instructions: Reply in Spanish, warm and concise; keep spoken replies to one to three short sentences.
   record_key: alt+space
+  playback_volume: 0.5
 
 tts:
   edge:
