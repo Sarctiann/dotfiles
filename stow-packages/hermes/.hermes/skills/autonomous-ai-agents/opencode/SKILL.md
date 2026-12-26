@@ -38,12 +38,17 @@ Any development task the maintainer wants done by the OpenCode CLI (`~/.opencode
 
 ## Verification (reports are self-reports)
 
+- **While a dispatched job is still running, do not speak a final status — even if its commit already shows up in `git log`.** The exit notification is what starts the next turn; a spoken "ya está" before it, followed by another reply when the notification arrives, makes the maintainer hear two overlapping answers on voice. After dispatch say only that it is running and that you will report once it lands and is verified, then end the turn. When the notification turn itself arrives, answer in one short line that adds only what is new (the written details stay in the chat).
+- **A still-clean `git status` 20–60 s after dispatch is normal** — OpenCode reads the spec and sources first (a docs job took about four minutes). Do not re-dispatch while `ps aux | grep '[o]pencode run'` shows the job alive.
 - Cheap checks only while a voice conversation is live: `git log --oneline -1`, `git status --short`, `git show --stat --oneline HEAD`, and run the single new or affected test file yourself. OpenCode already runs the full suites inside its job.
 - **Do not accept capability claims from OpenCode's report.** It has stated with confidence that a language feature was missing when a ten-line probe proved otherwise (e.g. "Mojo 1.3 has no native enum"). If it says a feature/tool is missing, compile/run a minimal probe and read the compiler's own error; then send the corrected snippet in the next prompt.
 - **Re-run the affected test file in the SAME fixture environment the job used.** A run can fail on the real home/state and pass with isolation (e.g. `hermes-agent` tests refuse the real `~/.hermes/manifest.json` under the home-I/O guard; the job ran `HOME=$(mktemp -d) just test <file>`). When my own run fails, retry once with the isolated env (`HOME=$(mktemp -d) …`) before calling the commit broken — or the job's pass a lie.
-- **Inspect the commit's file list** — OpenCode sometimes commits with `git add -A`; check no `.DS_Store` or stray artifact slipped in. A build artifact it was told to rebuild but not commit (e.g. a tracked-but-ignored `dist/entry.js`) should still be freshly rebuilt on disk — check its mtime/content, not just `git status`.
+- **Inspect the commit's file list** — OpenCode sometimes commits with `git add -A`; check no `.DS_Store` or stray artifact slipped in.
+- **Spot-check factual claims against the repo before relaying them.** A docs-only prompt asking for a highlight-capture table produced a row claiming `?` marks mutability — a semantic the README never defines and the lexer only emits as a token. Fix the file with `patch` and commit a small follow-up (`docs: correct …`) instead of repeating it; then tell the maintainer in one line what was corrected. A build artifact it was told to rebuild but not commit (e.g. a tracked-but-ignored `dist/entry.js`) should still be freshly rebuilt on disk — check its mtime/content, not just `git status`.
 - **Read the diff of product-wide prompts/labels** — OpenCode has shipped the maintainer's personal names ('Iris', 'Sebas') as hardcoded examples inside a generic instruction; grep the diff for personal names and local paths before accepting. When it does, dispatch a short follow-up `opencode run` to generalize (resolved config value / placeholder) instead of patching inline.
 - `ps aux | grep '[o]pencode'` shows the long-lived service daemons (`opencode serve --service`, `opencode-pty daemon`) — count only `opencode run` lines when checking whether a job is actually running.
+- **A full `pixi run test` can outlast the foreground cap** — a `terminal` call requesting more than 600 s is auto-promoted to a tracked background process; do not re-run it, block on it with `process_manage(action="wait", session_id=..., timeout=180)` (the wait is clamped to ~180 s, so repeat once if needed) and total the per-suite lines with `pixi run test 2>&1 | grep -E 'Summary' | awk '{s+=$5} END {print "total passed:", s}'` plus `grep 'failed' | grep -v '0 failed'` for failures.
+- **In those unattended completion turns, use `mktemp -d ~/.hermes/cache/scratch/<tag>.XXXXXX` for probe/fixture dirs instead of `rm -rf /tmp/...` or anything under `/tmp`** — the approvals gate flags deletion as dangerous and blocks the whole command; a fresh scratch dir per probe needs no cleanup command at all.
 - **A turn started by a background-process notification is unattended**: the approvals gate blocks `python3 -c` / `python3 - <<EOF` and `execute_code` ("started by a background process notification, not by a user present to approve it"), and the same gate refuses `patch` on shell startup files (`.zshrc`) and protected config files inside a stow package (approval prompt "timed out without a user response"). Verify the job's commit with plain read-only tools instead — `git log --oneline -1`, `git show --stat --oneline HEAD`, `git show HEAD -- <path>`, `git status --short`, `diff <a> <b>`, and `read_file` / `search_files` for content. Give the status report and leave the deeper review or file edits for the user's next turn rather than asking for approval.
 
 ## Multi-task batch: drain the repo's TODO one item per fresh session
@@ -66,9 +71,24 @@ When the maintainer says to pick an item, finish it, then keep going with the ne
 
 ## Cleaning up old sessions
 
-- Sessions live in `~/.local/share/opencode/opencode.db` (table `session_v2`); `opencode session list` only shows the current project's sessions, so enumerate ids from the DB.
-- Delete through the running service, never SQL while `opencode serve --service` is up: `~/.opencode/bin/opencode session delete <id>` (cascades child sessions).
+- Sessions live in `~/.local/share/opencode/opencode.db` (table `session_v2`;
+  columns `id`, `directory`, `title`, `time_updated` in epoch ms);
+  `opencode session list` only shows the current project's sessions, so enumerate
+  ids from the DB (read-only: `sqlite3 -readonly ... "select id, time_updated from session_v2 order by time_updated desc"`).
+- Delete through the running service, never SQL while `opencode serve --service`
+  is up: `~/.opencode/bin/opencode session delete <id>` (cascades child sessions).
 - Only the newest two rows are live runs; older ones are safe to delete.
+- **Automation:** `~/.hermes/scripts/opencode_session_cleanup.sh [max_age_days] [keep_newest]`
+  (defaults 7 days, newest 2 protected) deletes old sessions, then runs a
+  best-effort `VACUUM` and prints one line only when something was deleted.
+  Wired as the weekly cron job `opencode-session-cleanup` (`no_agent=true`,
+  script mode, Sundays 10am). The script itself is versioned in the dotfiles
+  (`stow-packages/hermes/.hermes/scripts/opencode_session_cleanup.sh`, symlinked
+  into `~/.hermes/scripts/` by the hermes stow package); the cron job entry in
+  `~/.hermes/cron/jobs.json` is state and must be recreated on a new machine. The DB does NOT shrink after deletes without
+  `VACUUM` — it was 256 MB with 62k free pages of 63.5k and went down to 5 MB
+  after `sqlite3 DB "PRAGMA busy_timeout=8000; VACUUM;"` (worked with the service
+  running; ignore failure if busy).
 
 ## Options worth knowing (`opencode run --help`)
 
