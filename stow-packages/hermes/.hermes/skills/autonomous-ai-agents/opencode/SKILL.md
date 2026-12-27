@@ -30,7 +30,7 @@ Any development task the maintainer wants done by the OpenCode CLI (`~/.opencode
    - the goal as numbered deliverables (files to create/edit, tests to add, docs/TODO checkboxes);
    - exact reference paths if porting or mirroring code;
    - the verification commands (fmt, clippy, cargo test, bun test, `pixi run …`);
-   - "Commit on the current branch with a conventional message. Do not push." and a request to report files, test counts and trimmed scope.
+   - "Commit on main (or the project's branch) with a conventional message, then push (`git push origin main`)" — the maintainer's standing rule is that every commit made for him gets pushed; a repo with no remote is committed only and the agent must NOT create a remote to push it; and a request to report files, test counts and trimmed scope.
 4. **One fresh `opencode run` per task** — context stays clean and the prompt is the spec. Do not `--continue` unless the previous run died mid-task.
 5. **When the completion notification arrives**, verify before saying it landed (see below), then give the user a short spoken status and the commit id.
 6. **A second task for the SAME repo arrives while a job is still running** — write its self-contained prompt file to scratch right away, tell the user it is queued behind the running job (do not run two OpenCode writers on one repo), and dispatch it only after the first job's commit is verified (`git log --oneline -1`, `git show --stat --oneline HEAD`, affected test run), quoting the NEW HEAD hash in its prompt. Tasks on different repos can go in parallel — one job per repo at a time (e.g. Cauce + SARC Mojo both running is fine).
