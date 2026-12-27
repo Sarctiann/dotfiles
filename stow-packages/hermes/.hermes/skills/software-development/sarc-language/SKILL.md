@@ -111,7 +111,7 @@ Whenever `trgt` (targets) or `publ`/`glbl` (protocols) — or any new arc — is
 
 ## Iconography (maintainer's visual language for SARC)
 
-- File/statusline icon: `nf-fa-droplet` `\u{f043}` (Font Awesome droplet) — chosen over the plainer `nf-md-water`. Colour: **teal blue** ramp — icon `#14b8a6` (teal-500), text `#5eead4` (teal-300), run pane winbar `#0f766e` (teal-700); the old cyan `#22d3ee/#67e8f9` is retired.
+- File/statusline icon: `nf-fa-droplet` `\u{f043}` (Font Awesome droplet) — chosen over the plainer `nf-md-water`. Colour: **deep teal blue**, anchored by the maintainer's hex `#255f7a` (icon, SarcIcon, devicons cterm 31, run winbar bg) with the lighter same-hue `#7fb9d4` for statusline text. The `#14b8a6/#5eead4/#0f766e` teal ramp read as green and the earlier cyan `#22d3ee` is retired — do not go back to greenish teals.
 - Reserved glyph the maintainer likes for something not yet decided: `nf-md-bow_arrow` `\u{f1841}` (bow and arrow) — the only Nerd Font bow icon. Suggest it when a fitting SARC concept appears (iconography do not force it).
 
 ## Pitfalls
