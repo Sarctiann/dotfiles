@@ -95,7 +95,9 @@ roadmap slice needs a missing runtime/CLI primitive first):**
   `tooling/cli/check.sh`, `tooling/formatter/check.sh`, `tooling/lsp/check.sh`
   when your slice touches those areas.
 - Code, comments, commits in English. Conventional commit message on `main`
-  (e.g. `feat(std): add std:split/std:join and string helpers`). **Do NOT push.**
+  (e.g. `feat(std): add std:split/std:join and string helpers`). **After committing,
+  push** (`git push origin main`): the maintainer's standing rule is that every
+  commit is pushed.
 - Do not create new files outside the repo tree, do not commit `.pixi/`, `bin/`,
   `.DS_Store`, or scratch files. Check `git status --short` before committing and
   stage only your own files.

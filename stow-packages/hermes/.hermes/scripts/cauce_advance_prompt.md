@@ -12,7 +12,9 @@ Two repos, one loop:
 You are one fresh session in an autonomous loop: the maintainer is not present and
 will not answer questions. Make a defensible decision yourself, write it into the
 relevant decision log, and keep moving. **One invocation = ONE slice in ONE repo**,
-committed on `main`. **Never push either repo.**
+committed on `main`. **After committing, push that repo** (`git push origin main`) —
+the maintainer wants every commit pushed (it is his standing rule). If a repo has no
+remote, skip its push and say so in the report.
 
 ## Lane selection (do this first)
 
