@@ -2,7 +2,8 @@
 # Delete old transient OpenCode sessions, keeping the newest few.
 #
 # Usage: opencode_session_cleanup.sh [max_age_days] [keep_newest]
-#   max_age_days  delete sessions not updated in the last N days (default 7)
+#   max_age_days  delete sessions not updated in the last N days (default 1:
+#                 the Cauce/SARC advance loops create a fresh session every tick)
 #   keep_newest   always keep this many most-recent sessions (default 2)
 #
 # Sessions are deleted through the OpenCode CLI (`opencode session delete`),
@@ -14,7 +15,7 @@ set -u
 
 DB="$HOME/.local/share/opencode/opencode.db"
 CLI="$HOME/.opencode/bin/opencode"
-DAYS="${1:-${OPENCODE_SESSION_MAX_AGE_DAYS:-7}}"
+DAYS="${1:-${OPENCODE_SESSION_MAX_AGE_DAYS:-1}}"
 KEEP="${2:-2}"
 
 [ -f "$DB" ] || exit 0

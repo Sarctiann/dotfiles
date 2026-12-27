@@ -79,12 +79,17 @@ When the maintainer says to pick an item, finish it, then keep going with the ne
   is up: `~/.opencode/bin/opencode session delete <id>` (cascades child sessions).
 - Only the newest two rows are live runs; older ones are safe to delete.
 - **Automation:** `~/.hermes/scripts/opencode_session_cleanup.sh [max_age_days] [keep_newest]`
-  (defaults 7 days, newest 2 protected) deletes old sessions, then runs a
+  (defaults 1 day, newest 2 protected) deletes old sessions, then runs a
   best-effort `VACUUM` and prints one line only when something was deleted.
+  1 day is deliberate: the Cauce and SARC advance loops open a fresh `opencode run`
+  session every tick, so the DB grows by several sessions an hour; lengthen the
+  window only if a long-running manual job must be kept.
   Wired as the weekly cron job `opencode-session-cleanup` (`no_agent=true`,
-  script mode, Sundays 10am). The script itself is versioned in the dotfiles
-  (`stow-packages/hermes/.hermes/scripts/opencode_session_cleanup.sh`, symlinked
-  into `~/.hermes/scripts/` by the hermes stow package); the cron job entry in
+  script mode, Sundays 10am). The script is versioned in the dotfiles
+  (`stow-packages/hermes/.hermes/scripts/opencode_session_cleanup.sh`) and
+  `~/.hermes/scripts/` holds a **regular file copy**, not a symlink — the cron
+  script-path guard rejects a script whose real path escapes the scripts dir; edit
+  the dotfiles copy and re-copy it into `~/.hermes/scripts/`. The cron job entry in
   `~/.hermes/cron/jobs.json` is state and must be recreated on a new machine. The DB does NOT shrink after deletes without
   `VACUUM` — it was 256 MB with 62k free pages of 63.5k and went down to 5 MB
   after `sqlite3 DB "PRAGMA busy_timeout=8000; VACUUM;"` (worked with the service
