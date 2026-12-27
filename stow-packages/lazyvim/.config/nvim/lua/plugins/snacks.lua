@@ -18,9 +18,78 @@ local function get_day()
 end
 local sub_header = "\n\nWelcome " .. os.getenv("USER"):lower():gsub("^%l", string.upper) .. get_day()
 
+local function cycle_win(picker, dir)
+  local slots = {
+    { name = "input", win = picker.input.win.win },
+    { name = "list", win = picker.list.win.win },
+    { name = "preview", win = picker.preview.win.win },
+  }
+  local wins = {}
+  for _, slot in ipairs(slots) do
+    if slot.win and vim.api.nvim_win_is_valid(slot.win) then
+      wins[#wins + 1] = slot
+    elseif slot.name == "preview" and picker.layout and picker.layout:is_hidden("preview") then
+      wins[#wins + 1] = slot
+    end
+  end
+  if #wins == 0 then
+    return
+  end
+  local current = vim.api.nvim_get_current_win()
+  local idx = 0
+  for i, slot in ipairs(wins) do
+    if slot.win == current then
+      idx = i
+      break
+    end
+  end
+  local target
+  if idx == 0 then
+    target = dir > 0 and wins[1] or wins[#wins]
+  else
+    target = wins[((idx - 1 + dir) % #wins) + 1]
+  end
+  local known = { input = true, list = true, preview = true }
+  if known[target.name] then
+    picker:focus(target.name, { show = true })
+  else
+    vim.api.nvim_set_current_win(target.win)
+  end
+end
+
 return {
   "folke/snacks.nvim",
   opts = {
+    picker = {
+      actions = {
+        cycle_win_next = function(picker)
+          cycle_win(picker, 1)
+        end,
+        cycle_win_prev = function(picker)
+          cycle_win(picker, -1)
+        end,
+      },
+      win = {
+        input = {
+          keys = {
+            ["<C-l>"] = { "cycle_win_next", mode = { "i", "n" } },
+            ["<C-h>"] = { "cycle_win_prev", mode = { "i", "n" } },
+          },
+        },
+        list = {
+          keys = {
+            ["<C-l>"] = "cycle_win_next",
+            ["<C-h>"] = "cycle_win_prev",
+          },
+        },
+        preview = {
+          keys = {
+            ["<C-l>"] = "cycle_win_next",
+            ["<C-h>"] = "cycle_win_prev",
+          },
+        },
+      },
+    },
     words = { enabled = false }, -- avoids nvim_buf_clear_namespace on terminal buffers (cursor jump in floating terminals)
     dashboard = {
       preset = {
