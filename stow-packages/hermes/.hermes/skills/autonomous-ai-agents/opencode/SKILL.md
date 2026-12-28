@@ -304,12 +304,13 @@ on"):
    rather than invented timings; relay the limitation to the maintainer, don't
    retry blindly.
 
-## Image generation
+## Image and video generation
 
-Image generation for Iris / character art: see the private local notes at
-`~/.hermes/notes/iris-images.md` (not tracked in dotfiles). Read them before
-generating any images — character sheet, recipe, look rules, weekly/on-demand
-workflow and delivery tone all live there, never in this skill.
+Image, clip and video generation for Iris / character art: see the private local
+notes at `~/.hermes/notes/iris-images.md` (not tracked in dotfiles). Read them
+before generating any image or clip — character sheet, wardrobe and lighting
+rules, weekly/on-demand workflow, the video recipe and delivery tone all live
+there, never in this skill.
 
 ## Cron jobs that run OpenCode (agent-mode jobs: photos, digests)
 
@@ -351,9 +352,16 @@ so every word in it is committed. The maintainer explicitly requires the
 photo-generation details (outfits, prompts, proportions, filter workarounds,
 batch history) to stay out of the tracked skill: only this pointer belongs here.
 When a new recipe, tone rule or batch note is learned, append it to the private
-notes file — do not add a `references/` file under this skill for it. Before
-committing dotfiles, grep the tracked skills for `iris-`, `muse-image`,
-`generate_image`, `assets-vault` and confirm only pointer lines remain.
+notes file — do not add a `references/` file under this skill for it.
+
+**The move-out procedure** (ran when the skill grew a generation block again):
+cut the block from the tracked SKILL.md (the run of paragraphs between the
+pointer paragraph and the next `## ` heading), append it to the private notes
+under its own heading, leave only the pointer in the skill, then grep-verify and
+commit. Before committing dotfiles, grep the tracked skills for `iris-`,
+`muse-image`, `generate_image`, `assets-vault`, **and the private cron job names
+and job ids** (a prompt or a job id is private too — write `job_id=<id>` in the
+skill text) and confirm only pointer lines remain.
 
 ## Pitfalls
 
