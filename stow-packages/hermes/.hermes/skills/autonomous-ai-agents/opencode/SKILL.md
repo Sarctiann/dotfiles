@@ -163,6 +163,36 @@ user's projects (Cauce, SARCLANG port, etc.).
   content. Give the status report and leave the deeper review or file edits for
   the user's next turn rather than asking for approval.
 
+## Autonomous advance loop: one fresh session per plan task
+
+When the maintainer asks for a recurring "advance on the plan by itself" job
+(the SARC, Cauce and s2e `book-mode` loops), build it as a `no_agent` cron job
+running a bash driver — never as an agent-mode cron that launches OpenCode
+(the agent turn ends and the job dies). Shape that works:
+
+- `~/.hermes/scripts/<name>_advance.sh` + `~/.hermes/scripts/<name>_advance_prompt.md`,
+  both **regular file copies** (symlinks into `~/dotfiles` are rejected by the
+  cron script-path guard; mirror them into `~/dotfiles` and re-copy after each
+  edit), plus a `no_agent` cron job created with
+  `cronjob_manage action=create … script=<name>_advance.sh` and
+  `deliver` set to the Home Discord channel.
+- The prompt is the standing work order: it names the repo, the read-first files
+  (AGENTS.md, the ordered plan), and the rule "take the FIRST plan task not yet
+  done, only that one"; it restates the plan's Global Constraints and ends with
+  the machine-readable `ITEM_STATUS: done|blocked|complete` lines the driver greps.
+- The driver: lock dir with a 3–4 h stale reclaim, `git status --short` dirty-tree
+  bail-out, loop `opencode run --auto --title <name>-advance-$i "$(cat prompt)"`
+  capturing `out_$i.txt` and the `ITEM_STATUS`/`SLICE` lines into `status.txt`,
+  break on `blocked` / `complete` / a run whose HEAD did not change, cap at a few
+  tasks per tick, and **print nothing unless a task actually landed** (cron
+  `no_agent` delivers stdout verbatim — empty stdout is a silent tick).
+- The prompt tells the job to push itself (`S2E_SKIP_VERSION=1 git push origin
+  main` on this repo): cron-driven commits must not wait for an attended Hermes
+  turn, where the approvals gate refuses `git push`.
+- Verify a tick with `cronjob_manage action=run <job_id>`, then read
+  `~/.hermes/cache/<name>-advance/status.txt` and `out_1.txt`'s head — a clean
+  `git status` 20–60 s after the fire is normal, the job is still reading.
+
 ## Multi-task batch: drain the repo's TODO one item per fresh session
 
 When the maintainer says to pick an item, finish it, then keep going with the
@@ -204,6 +234,31 @@ Image generation for Iris / character art: see the private local notes at
 `~/.hermes/notes/iris-images.md` (not tracked in dotfiles). Read them before
 generating any images — character sheet, recipe, look rules, weekly/on-demand
 workflow and delivery tone all live there, never in this skill.
+
+## Cron jobs that run OpenCode (agent-mode jobs: photos, digests)
+
+- Image generation, look rules, "enviarme fotos", the weekly cron and the private
+  notes pointer all live in `~/.hermes/notes/iris-images.md` — read it first.
+- A cron job whose work is an `opencode run` (e.g. the weekly photo set) must
+  write the brief to scratch, launch with `terminal(background=true, notify=true)`,
+  then **poll** with short `sleep 45` terminal calls inside the same turn until the
+  files exist or the job exits (~25 min cap) — an agent-mode cron turn ends when
+  the agent stops, so a launch-and-return loses the artefacts. If the files never
+  appear, say in one line that it did not work out; never invent output.
+- The final message of such a cron is what gets delivered: keep it to the answer
+  + `MEDIA:<abs path>` lines (one per file), nothing technical.
+- `no_agent` script jobs (`sarc_advance.sh`, `cauce_advance.sh`,
+  `opencode_session_cleanup.sh`) need the script as a **regular file copy** inside
+  `~/.hermes/scripts/` — a symlink into `~/dotfiles` is rejected at run time
+  (`script path resolves outside the scripts directory`); `cp -L` the dotfiles
+  copy into place after editing. After fixing a blocked job, verify with
+  `cronjob_manage action=run <job_id>` and check `run.log`/`status.txt`.
+- The `cauce-autonomous-advance` loop stops on a dirty tree in either repo
+  (`dirty tree in world-conquest-cause, skipping run`): commit the leftover
+  slice on `main` (run `cargo test` / `bun test tests/lobby-server.test.ts`
+  first) and restart with `cronjob_manage action=run e8c571118361` instead of
+  waiting for the 240-minute tick. `world-conquest-cause` has no remote —
+  commit only.
 
 **Keep it that way.** The skill directory is stow-symlinked into `~/dotfiles`,
 so every word in it is committed. The maintainer explicitly requires the

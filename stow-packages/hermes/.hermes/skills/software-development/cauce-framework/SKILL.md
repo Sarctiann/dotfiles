@@ -247,21 +247,50 @@ first.
 
 ## Pitfalls
 
+- **CI `Verify` can stay red for days without local gates noticing — check it after pushing.** `gh run list -L 5` and `gh run view <id> --log-failed` in the repo. Two CI-only traps have been seen: the `verify` job runs `cargo clippy --workspace --all-targets -- -D warnings` on CI's current stable (a newer clippy flags lints such as `clippy::needless_range_loop` in `examples/conquest/src/board.rs` that the local toolchain does not), and the `aot` job runs `scripts/test-aot-compile.sh` on GitHub runners where `TMPDIR` is unset (the script's `set -u` + `${TMPDIR%/}` dies with `TMPDIR: unbound variable`; default it to `/tmp`). A slice's `ITEM_STATUS: done` only means the slice's own gates passed, not that `.github/workflows/verify.yml` is green. When the failure is a lint or script bug, fix it on `main` with a normal commit + push, then confirm the next run is green.
+- **A silent advance loop usually means a dirty tree in one of the two repos.**
+  The driver skips the tick and logs `dirty tree in <repo>, skipping run` in
+  `~/.hermes/cache/cauce-advance/run.log` (no status line lands) when either
+  `cauce` or `world-conquest-cause` has uncommitted changes — it never commits
+  someone else's edits. Before debugging the script, run
+  `git -C ~/Documents/SARCTIANN/RUST/world-conquest-cause status --short` and
+  `git -C ~/Documents/SARCTIANN/RUST/cauce status --short`; a half-landed edit
+  left by an interrupted run is the usual cause. Commit it on `main` (with the
+  repo's gates) or hand it back to the maintainer, and the next tick resumes.
+  The dirty tree is often a **complete slice** left by a run that ended with
+  `slice did not commit: run 1` (the driver then stops with
+  `no commit in run 1; stopping`). Check `git diff --stat` plus the
+  `README.md`/`docs/DECISIONS.md` diff for the feature, run its gates
+  (`cargo test` in `world-conquest-cause`, `bun test tests/lobby-server.test.ts`),
+  commit on `main` with a conventional message — that repo has no remote, so
+  commit only — and restart the loop immediately with
+  `cronjob_manage action=run job_id=e8c571118361` instead of waiting for the
+  next 240-minute tick.
 - **Ad-hoc OpenCode runs: launch with `terminal(background=true, notify=true)`,
   never `nohup … &`** — the terminal tool rejects shell-level background
   wrappers, and a rejected command discards the earlier `mkdir`/`cp` in the same
   string, so create the prompt dir/file in its own call and `ls` it before
   launching. Details in `references/world-conquest-port.md`.
+  
 - **Cron jobs run scripts by path and reject symlinks that escape
   `~/.hermes/scripts/`.** Hermes's scheduler resolves the `script` field and
   blocks it with `Blocked: script path resolves outside the scripts directory`
   if the real path is outside the scripts dir. So `~/.hermes/scripts/<job>.sh`
   must be a **regular file copy** (chmod +x), not a symlink into `~/dotfiles`;
   keep the dotfiles copy as the canonical backup and re-copy after editing. Same
-  block hits both `cauce_advance.sh` and `sarc_advance.sh`. To verify a fix,
+  block hits both `cauce_advance.sh` and `sarc_advance.sh`, and the weekly
+  `opencode_session_cleanup.sh` job hit it too. To verify a fix,
   `cronjob_manage action=run job_id=<id>` runs it in the background — check
   `run.log`/`status.txt` and `ps` for the spawned `opencode run` rather than
   trusting the tool's success alone.
+- **The loop's stop-on-dirty rule is the usual reason `cauce-autonomous-advance`
+  is silent**: `run.log` shows `dirty tree in world-conquest-cause, skipping run`
+  and no status line. Fix: run the repo's gates (`cargo test`,
+  `bun test tests/lobby-server.test.ts`), commit the leftover slice on `main`
+  (that repo has no remote — commit only), then restart the loop with
+  `cronjob_manage action=run e8c571118361` instead of waiting 240 min. After the
+  restart the loop runs 3 slices by itself (one `[game]`, one `[cauce]`, one
+  `[game]`) and closes the `PORT-GAPS` entry it targeted.
 - **Never keep a cron prompt/script under `~/.hermes/cache/scratch/`** — that
   directory is reaped when entries are idle (`prune_scratch_dir`, 24h default),
   so a standing loop's prompt silently disappears. Standing prompts live in

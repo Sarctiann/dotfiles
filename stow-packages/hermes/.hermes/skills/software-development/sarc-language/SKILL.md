@@ -331,6 +331,12 @@ text in the same commit.
   not exist — it is real; design SARC slices so a correctness/proof layer can be
   layered on later (contracts as first-class syntax, specs checkable by
   `sarc check`).
+- **Section 3 of `docs/ROADMAP.md` is now "Language inspiration: take the best ideas from Rattle, Blood and Zig"** (rewritten from the Rattle-only safety section, maintainer decision) — three reference languages, not just proofs:
+  - **Rattle** (Anthropic, Dec 2026): end-to-end verification, `requires`/`ensures` contracts, proofs down to machine code, `unsafe` verified too — the verification target.
+  - **Blood** (Anomaly, Dec 2026, `anomalyco/blood`): ownership without lifetime syntax (origin-inferred borrows, `move` at call site), `linear` types, **typed effects** `needs { … }` / `fails { … }` with test `provide { … }`, **refinement types** (`type Month = u8 where self >= 1 && self <= 12`), structured concurrency with a deterministic scheduler, property tests + model checking, incremental `.blood/store`. Note: Blood's refinement/contracts are checked at RUNTIME (traps), not statically proved — SARC aims to prove them in `sarc check`.
+  - **Zig**: explicit memory (allocators in) and explicit control flow, `comptime` generics with zero runtime cost, `errdefer`, explicit error unions, cross-compilation.
+  - Synthesis: contracts + refinement types, proof obligations in `sarc check`, effects as capability protocols (`provide` overrides in `sarc test`), linear `keep`/`free` handles, `comptime`, deterministic concurrency + model-checking layer, incremental `sarc check` store, verified `extn` trust boundary; deliberately NOT: lifetime annotations, GC, x86-only proofs, full dependent types from day one.
+- **"SIG" said by voice means zig** (transcript may render it as RATLON/Rattle/SIG); confirm by asking when a new language name is ambiguous — do not guess.
 - Once Cauce (the Rust/wasm framework) is solid, SARC should get Cauce bindings
   so games can be written in SARC. Do not start the binding work unprompted;
   keep Cauce-side API shapes bindable later (small, typed, typed-JSON-friendly
