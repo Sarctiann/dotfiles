@@ -64,11 +64,10 @@ When the maintainer says to pick an item, finish it, then keep going with the ne
 
 ## Image generation
 
-Image generation for Iris or any character art is documented in the private local notes at
-`~/.hermes/notes/iris-images.md` (character sheet, dispatch recipe, batch naming, favorites;
-not tracked in dotfiles). Read it before generating images and append each new batch's
-files and favorites there afterwards — image-generation references live in
-`~/.hermes/notes/`, never in dotfiles; the skills only carry this pointer.
+Image generation for Iris / character art: see the private local notes at
+`~/.hermes/notes/iris-images.md` (not tracked in dotfiles). Read them before generating
+any images — character sheet, recipe, look rules, weekly/on-demand workflow and delivery
+tone all live there, never in this skill.
 
 ## Pitfalls
 
