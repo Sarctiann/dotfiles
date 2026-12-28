@@ -53,10 +53,22 @@ return {
             explorer_del_perm = explorer_del_perm,
           },
           win = {
+            input = {
+              keys = {
+                -- explorer sidebar keeps the default C-h / C-l (insert-mode backspace / no-op)
+                ["<C-l>"] = false,
+                ["<C-h>"] = false,
+              },
+            },
             list = {
               keys = {
                 ["s"] = "explorer_toggle", -- toggle expand/collapse node
                 ["D"] = "explorer_del_perm", -- permanent delete (skip trash)
+                -- keep the sidebar's C-h / C-l as window motion (global <C-w>h / <C-w>l),
+                -- not the picker cycle: in the explorer there is no preview window, so the
+                -- cycle would show one instead of returning to the editor window
+                ["<C-l>"] = false,
+                ["<C-h>"] = false,
               },
             },
           },
