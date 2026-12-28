@@ -167,31 +167,107 @@ user's projects (Cauce, SARCLANG port, etc.).
 
 When the maintainer asks for a recurring "advance on the plan by itself" job
 (the SARC, Cauce and s2e `book-mode` loops), build it as a `no_agent` cron job
-running a bash driver — never as an agent-mode cron that launches OpenCode
-(the agent turn ends and the job dies). Shape that works:
+running a bash driver — never as an agent-mode cron that launches OpenCode (the
+agent turn ends and the job dies). Shape that works:
 
-- `~/.hermes/scripts/<name>_advance.sh` + `~/.hermes/scripts/<name>_advance_prompt.md`,
-  both **regular file copies** (symlinks into `~/dotfiles` are rejected by the
-  cron script-path guard; mirror them into `~/dotfiles` and re-copy after each
-  edit), plus a `no_agent` cron job created with
-  `cronjob_manage action=create … script=<name>_advance.sh` and
+- `~/.hermes/scripts/<name>_advance.sh` +
+  `~/.hermes/scripts/<name>_advance_prompt.md`, both **regular file copies**
+  (symlinks into `~/dotfiles` are rejected by the cron script-path guard; mirror
+  them into `~/dotfiles` and re-copy after each edit), plus a `no_agent` cron
+  job created with `cronjob_manage action=create … script=<name>_advance.sh` and
   `deliver` set to the Home Discord channel.
 - The prompt is the standing work order: it names the repo, the read-first files
   (AGENTS.md, the ordered plan), and the rule "take the FIRST plan task not yet
   done, only that one"; it restates the plan's Global Constraints and ends with
-  the machine-readable `ITEM_STATUS: done|blocked|complete` lines the driver greps.
-- The driver: lock dir with a 3–4 h stale reclaim, `git status --short` dirty-tree
-  bail-out, loop `opencode run --auto --title <name>-advance-$i "$(cat prompt)"`
-  capturing `out_$i.txt` and the `ITEM_STATUS`/`SLICE` lines into `status.txt`,
-  break on `blocked` / `complete` / a run whose HEAD did not change, cap at a few
-  tasks per tick, and **print nothing unless a task actually landed** (cron
-  `no_agent` delivers stdout verbatim — empty stdout is a silent tick).
-- The prompt tells the job to push itself (`S2E_SKIP_VERSION=1 git push origin
-  main` on this repo): cron-driven commits must not wait for an attended Hermes
-  turn, where the approvals gate refuses `git push`.
+  the machine-readable `ITEM_STATUS: done|blocked|complete` lines the driver
+  greps.
+- The driver: lock dir with a 3–4 h stale reclaim, `git status --short`
+  dirty-tree bail-out, loop
+  `opencode run --auto --title <name>-advance-$i "$(cat prompt)"` capturing
+  `out_$i.txt` and the `ITEM_STATUS`/`SLICE` lines into `status.txt`, break on
+  `blocked` / `complete` / a run whose HEAD did not change, cap at a few tasks
+  per tick, and **print nothing unless a task actually landed** (cron `no_agent`
+  delivers stdout verbatim — empty stdout is a silent tick).
+- The prompt tells the job to push itself
+  (`S2E_SKIP_VERSION=1 git push origin main` on this repo): cron-driven commits
+  must not wait for an attended Hermes turn, where the approvals gate refuses
+  `git push`.
 - Verify a tick with `cronjob_manage action=run <job_id>`, then read
   `~/.hermes/cache/<name>-advance/status.txt` and `out_1.txt`'s head — a clean
-  `git status` 20–60 s after the fire is normal, the job is still reading.
+  `git status` 20–60 s after the fire is normal, the job is still reading. The
+  `action=run` reply carries `executed: true` + a `delegation_id` and the
+  outcome arrives later as an async notification; `run.log`'s `start (max N …)`
+  line says how many slices that tick will do (a manual fire may use fewer, e.g.
+  max 1, than the scheduled tick).
+- **The scheduler kills a `no_agent` script at its own budget (about 30–60 s
+  short of an hour; the job then reads `Script exited with code -9` /
+  `Script timed out after 3600s` and may be auto-paused).** Size the loop for
+  it: one task per fire (a task with a desktop rebuild takes ~25 min), a per-run
+  `gtimeout` a few minutes under the budget when GNU coreutils is installed, and
+  write the per-iteration status line immediately after each run so a kill
+  mid-loop still leaves the landed task on record. Commits made before the kill
+  survive; re-arm with `cronjob_manage action=resume` after a timeout instead of
+  re-running the tick.
+
+### Stopping the loops safely for a gateway restart
+
+When the maintainer wants to restart the gateway while loops are mid-tick (he
+asks how long until they finish, or "pausalos sin perder trabajo"):
+
+**Check before acting — the maintainer usually already paused them himself.** A
+gateway restart he runs can itself leave every `no_agent` cron job `paused` (all
+jobs pausing at the same timestamp is that, not a crash). Read
+`cronjob_manage action=list` first: if the jobs are already `paused` with no
+live `opencode run` child, just say so and offer to resume — do not STOP/kill
+anything. `resume` every paused job afterwards (`next_run_at` recomputes; no
+need for a manual `action=run`).
+
+**A live `no_agent` tick is stopped with
+`cronjob_manage action=cancel job_id=<id>`** — pausing the job does not kill the
+script already in flight, and the cancel reply acknowledges the request while
+reporting `status: running`, so confirm with `pgrep -fl '<name>_advance.sh'` a
+few seconds later that the driver and its `opencode run` child are gone. A
+cancelled tick leaves the repo dirty → step 6. For the plain "pause the crons
+before I restart the gateway" request: pause every job from
+`cronjob_manage action=list`, cancel any run that is mid-flight, verify no
+`*_advance.sh` / `opencode run` process is left, and report the paused names;
+the gateway restart itself is the user's to run from another terminal.
+
+1. `cronjob_manage action=pause` on every `*_advance` job
+   (`sarc-autonomous-advance` `46558dc1c54d`, `cauce-autonomous-advance`
+   `e8c571118361`, `s2e-book-advance` `71b1308710f3`) so no new tick fires after
+   the restart either.
+2. Find the live drivers (`pgrep -fl 'sarc_advance|s2e_advance|cauce_advance'`;
+   the bash loop is the parent, its `opencode run` child is `pgrep -P <pid>`),
+   then `kill -STOP` **only the bash driver pid**. SIGSTOP freezes the loop so
+   it cannot start another iteration, while the child keeps running and finishes
+   its slice (commit + push). Never STOP or kill the opencode child; a loop
+   caught between slices has no child and can be stopped directly.
+3. Wait until the children exit: poll `ps -p <child> -o stat=` every 10 s inside
+   one bounded `terminal` call (a slice ends in 5–10 min; timeout ~580 s is
+   fine), then confirm their commits with `git log --oneline -1`.
+4. Terminate the frozen driver with `kill -9 <bash pid>` (a stopped process
+   ignores SIGTERM). Its EXIT trap that would have removed the lock never runs
+   after SIGKILL, so the empty lock dir `~/.hermes/cache/<name>-advance/.lock`
+   is still there and blocks the next tick (the stale reclaim only kicks in
+   after 3–4 h) — clear that directory yourself before resuming.
+5. Tell the user the gateway can be restarted now. Afterwards:
+   `cronjob_manage action=resume` each job (next_run_at recomputes from the
+   resume time), then `action=run` each to fire the next tick right away; verify
+   with `ls -d ~/.hermes/cache/*-advance/.lock` and `pgrep -fl 'opencode run'`
+   ~10 s later. A killed loop leaves `last_status: error` /
+   `last_error: Script exited with code -9` on the job — that is the SIGKILL,
+   not a loop failure.
+6. **A tick killed mid-slice (by the pause/cancel above, a gateway restart, or
+   the Cron timeout) leaves its repo dirty, and the driver's dirty-tree bail-out
+   then wedges every later tick** (`dirty tree in <repo>, skipping run`). Clear
+   it with a fresh `opencode run` whose prompt carries the full
+   `git status --short` list and says: finish the slice (run the repo's suites,
+   commit on `main`, push) or, if it cannot be finished honestly, revert it
+   cleanly (`git checkout -- .` plus removing the untracked scratch file) so the
+   loop can run again — never commit the partial slice yourself in that state.
+   Re-read `git status --short` and `git log --oneline -1` to confirm which
+   branch of that instruction the job took before resuming the cron.
 
 ## Multi-task batch: drain the repo's TODO one item per fresh session
 
@@ -237,28 +313,38 @@ workflow and delivery tone all live there, never in this skill.
 
 ## Cron jobs that run OpenCode (agent-mode jobs: photos, digests)
 
-- Image generation, look rules, "enviarme fotos", the weekly cron and the private
-  notes pointer all live in `~/.hermes/notes/iris-images.md` — read it first.
+- Image generation, look rules, "enviarme fotos", the weekly cron and the
+  private notes pointer all live in `~/.hermes/notes/iris-images.md` — read it
+  first.
 - A cron job whose work is an `opencode run` (e.g. the weekly photo set) must
-  write the brief to scratch, launch with `terminal(background=true, notify=true)`,
-  then **poll** with short `sleep 45` terminal calls inside the same turn until the
-  files exist or the job exits (~25 min cap) — an agent-mode cron turn ends when
-  the agent stops, so a launch-and-return loses the artefacts. If the files never
-  appear, say in one line that it did not work out; never invent output.
+  write the brief to scratch, launch with
+  `terminal(background=true, notify=true)`, then **poll** with short `sleep 45`
+  terminal calls inside the same turn until the files exist or the job exits
+  (~25 min cap) — an agent-mode cron turn ends when the agent stops, so a
+  launch-and-return loses the artefacts. If the files never appear, say in one
+  line that it did not work out; never invent output.
 - The final message of such a cron is what gets delivered: keep it to the answer
-  + `MEDIA:<abs path>` lines (one per file), nothing technical.
+  - `MEDIA:<abs path>` lines (one per file), nothing technical.
 - `no_agent` script jobs (`sarc_advance.sh`, `cauce_advance.sh`,
-  `opencode_session_cleanup.sh`) need the script as a **regular file copy** inside
-  `~/.hermes/scripts/` — a symlink into `~/dotfiles` is rejected at run time
-  (`script path resolves outside the scripts directory`); `cp -L` the dotfiles
-  copy into place after editing. After fixing a blocked job, verify with
-  `cronjob_manage action=run <job_id>` and check `run.log`/`status.txt`.
-- The `cauce-autonomous-advance` loop stops on a dirty tree in either repo
+  `opencode_session_cleanup.sh`) need the script as a **regular file copy**
+  inside `~/.hermes/scripts/` — a symlink into `~/dotfiles` is rejected at run
+  time (`script path resolves outside the scripts directory`); `cp -L` the
+  dotfiles copy into place after editing. After fixing a blocked job, verify
+  with `cronjob_manage action=run <job_id>` and check `run.log`/`status.txt`.
+- **The `cauce-autonomous-advance` loop stops on a dirty tree in either repo
   (`dirty tree in world-conquest-cause, skipping run`): commit the leftover
   slice on `main` (run `cargo test` / `bun test tests/lobby-server.test.ts`
   first) and restart with `cronjob_manage action=run e8c571118361` instead of
-  waiting for the 240-minute tick. `world-conquest-cause` has no remote —
-  commit only.
+  waiting for the 240-minute tick. `world-conquest-cause` has no remote — commit
+  only. When the dirty tree came from a tick that was killed mid-slice rather
+  than from a finished job, prefer the finish-or-revert `opencode run` of step 6
+  under "Stopping the loops safely" over committing it yourself.
+- **Pausing a cron job is not editing it**: its prompt is a plain agent-mode
+  prompt in `~/.hermes/cron/jobs.json`; change its rules with
+  `cronjob_manage action=update job_id=<id> prompt=…` and keep the prompt
+  pointing at the private notes file for any recipe, so the note (not the job)
+  stays the source of truth. Paused jobs keep their `next_run_at` — do not read
+  a past date there as "the job is broken".
 
 **Keep it that way.** The skill directory is stow-symlinked into `~/dotfiles`,
 so every word in it is committed. The maintainer explicitly requires the
@@ -271,6 +357,13 @@ committing dotfiles, grep the tracked skills for `iris-`, `muse-image`,
 
 ## Pitfalls
 
+- **The OpenCode API answers behind Cloudflare — a default `urllib` User-Agent
+  gets 403 with body `error code: 1010`** and the request never reaches the
+  endpoint. Send a normal `User-Agent` (e.g. `curl/8.7.1`) on every request, or
+  shell out to `curl`: the same UA requirement applies to the Console catalogue
+  read (`GET https://opencode.ai/console/api/v1/models`). When a JSON parse of
+  the response fails, print the raw body and HTTP status first — the
+  empty/plain-text error body is what hides the real cause.
 - **OpenCode's own history is the only place a past session's prompt/content may
   survive after the app rolls.** `~/.local/share/opencode/opencode.db` (SQLite:
   `session_v2` id/title/directory/time_created, `session_message`
@@ -313,6 +406,14 @@ committing dotfiles, grep the tracked skills for `iris-`, `muse-image`,
   sentences, not by echoing the log.
 - If `opencode` is missing from PATH, it lives at `~/.opencode/bin/opencode`
   (installer default); do not conclude the CLI is unavailable.
+- **Hermes gateway work (Discord voice, wake-name gate, cron ticks, realtime
+  voice engines) has its own reference:** `references/hermes-gateway-voice.md`.
+  Read it before touching `~/.hermes/hermes-agent` or answering "can we call in
+  realtime in Discord". Short version: the maintainer's Discord voice is the
+  _classic_ path (`gateway/run_voice.py`), not Grok Voice — `voice.grok_live.*`
+  settings have no effect there; the classic wake-name gate reads
+  `voice.require_wake_name` / `voice.wake_names`, accepts the name anywhere in
+  the utterance (start, middle or end) and keeps the name in the transcript.
 
 ## Cleaning up old sessions
 
