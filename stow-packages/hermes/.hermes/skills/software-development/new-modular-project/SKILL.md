@@ -1,6 +1,9 @@
 ---
 name: new-modular-project
-description: Creates a new Mojo or MAX project. Use when wanting to start a new Mojo or MAX project, initializing the `pixi` or `uv` environment to use Mojo or MAX, or when the user wants to begin a new Mojo or MAX project from scratch.
+description:
+  Creates a new Mojo or MAX project. Use when wanting to start a new Mojo or MAX
+  project, initializing the `pixi` or `uv` environment to use Mojo or MAX, or
+  when the user wants to begin a new Mojo or MAX project from scratch.
 ---
 
 When the user wants to create a new project, first infer as many options as
@@ -17,20 +20,19 @@ implied. The options to determine are:
 - **uv project type** (only when the environment manager is `uv`): full uv
   project (`uv init` + `uv add`, recommended) or quick uv environment
   (`uv venv` + `uv pip install`, lighter weight).
-- **Channel**: nightly or stable. Default to nightly for MAX projects and
-  stable for Mojo projects, and ask only if the user hasn't implied one.
+- **Channel**: nightly or stable. Default to nightly for MAX projects and stable
+  for Mojo projects, and ask only if the user hasn't implied one.
 
 Then follow the appropriate section below (`pixi` or `uv`) to initialize the
 project and choose `max` or `mojo` as appropriate. Don't pin a version: each
 channel already resolves to the right one.
 
 MAX and Mojo ship together but number their releases differently, so their
-version strings don't look alike. On the stable channel the two version
-numbers don't match, and on nightly both carry a `.dev` suffix. That's
-expected, not a mismatch.
+version strings don't look alike. On the stable channel the two version numbers
+don't match, and on nightly both carry a `.dev` suffix. That's expected, not a
+mismatch.
 
-> [!NOTE]
-> Mojo and MAX projects use `pixi`. The `magic` CLI is retired; its
+> [!NOTE] Mojo and MAX projects use `pixi`. The `magic` CLI is retired; its
 > replacement is the `modular` CLI. Don't use or suggest `magic`.
 
 ---
@@ -40,23 +42,22 @@ expected, not a mismatch.
 Mojo requires a C linker for compilation. Install one if not already present:
 
 | OS            | Command                                                    |
-|---------------|------------------------------------------------------------|
+| ------------- | ---------------------------------------------------------- |
 | Ubuntu/Debian | `sudo apt install gcc`                                     |
 | Fedora/RHEL   | `sudo dnf install gcc`                                     |
 | macOS         | `xcode-select --install`                                   |
 | Windows       | Install WSL2 first (see Windows users), then install `gcc` |
 
-**Windows users**: Mojo doesn't run natively on Windows.
-Install [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install)
-(`wsl --install` in PowerShell), then follow the Linux instructions
-inside your WSL environment.
+**Windows users**: Mojo doesn't run natively on Windows. Install
+[WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) (`wsl --install`
+in PowerShell), then follow the Linux instructions inside your WSL environment.
 
 ---
 
 ## Pixi (recommended)
 
-Pixi manages Python, Mojo, and other dependencies in a reproducible
-manner inside a controlled environment.
+Pixi manages Python, Mojo, and other dependencies in a reproducible manner
+inside a controlled environment.
 
 First, determine whether `pixi` is installed. If it isn't available at the
 command line, install it using the latest instructions at
@@ -127,8 +128,8 @@ uv init [PROJECT] && cd [PROJECT]
 uv add "max[all]"
 ```
 
-This resolves from PyPI. The `all` extra pulls in `mojo` and the rest of the
-MAX stack, so the MAX and Mojo versions always match.
+This resolves from PyPI. The `all` extra pulls in `mojo` and the rest of the MAX
+stack, so the MAX and Mojo versions always match.
 
 ### Nightly (quick environment)
 
@@ -208,8 +209,8 @@ conda install -c conda-forge \
 ## Version alignment with MAX
 
 If using MAX with custom Mojo kernels, both must come from the same channel.
-Don't compare their version numbers: MAX and Mojo number releases
-differently, so a matching pair looks mismatched.
+Don't compare their version numbers: MAX and Mojo number releases differently,
+so a matching pair looks mismatched.
 
 ```bash
 # Check that both came from the same channel

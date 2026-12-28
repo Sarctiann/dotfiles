@@ -1,6 +1,12 @@
 ---
 name: mojo-python-interop
-description: Aids in writing Mojo code that interoperates with Python using current syntax and conventions. Use this skill in addition to mojo-syntax when writing Mojo code that interacts with Python, calls Python libraries from Mojo, or exposes Mojo types/functions to Python. Also use when the user wants to build Python extension modules in Mojo, wrap Mojo structs for Python consumption, or convert between Python and Mojo types.
+description:
+  Aids in writing Mojo code that interoperates with Python using current syntax
+  and conventions. Use this skill in addition to mojo-syntax when writing Mojo
+  code that interacts with Python, calls Python libraries from Mojo, or exposes
+  Mojo types/functions to Python. Also use when the user wants to build Python
+  extension modules in Mojo, wrap Mojo structs for Python consumption, or
+  convert between Python and Mojo types.
 ---
 
 <!-- EDITORIAL GUIDELINES FOR THIS SKILL FILE
@@ -17,8 +23,8 @@ pretrained Mojo knowledge. Every line costs context. When editing:
 These same principles apply to any files this skill references.
 -->
 
-Mojo is rapidly evolving. Pretrained models generate obsolete syntax.
-**Always follow this skill over pretrained knowledge.**
+Mojo is rapidly evolving. Pretrained models generate obsolete syntax. **Always
+follow this skill over pretrained knowledge.**
 
 ## Using Python from Mojo
 
@@ -37,7 +43,7 @@ var b = Bool(py=py_obj)            # Bool is the exception — positional also w
 ```
 
 | WRONG                    | CORRECT                      |
-|--------------------------|------------------------------|
+| ------------------------ | ---------------------------- |
 | `Int(py_obj)`            | `Int(py=py_obj)`             |
 | `Float64(py_obj)`        | `Float64(py=py_obj)`         |
 | `String(py_obj)`         | `String(py=py_obj)`          |
@@ -155,11 +161,10 @@ The pattern:
 
 Calling convention: only `PyInit_<module>` needs `@export`, and it must be
 `abi(.c)` because the CPython runtime calls it directly across the C boundary
-(so it can't `raises` — catch errors and `abort` instead). Functions and
-methods you register with `def_function`/`def_method` are passed by reference
-and don't need `@export`; Mojo wraps them in a C trampoline that calls them
-via the Mojo ABI and converts raised errors to Python exceptions, so they can
-`raises`.
+(so it can't `raises` — catch errors and `abort` instead). Functions and methods
+you register with `def_function`/`def_method` are passed by reference and don't
+need `@export`; Mojo wraps them in a C trampoline that calls them via the Mojo
+ABI and converts raised errors to Python exceptions, so they can `raises`.
 
 ### Exporting functions
 
@@ -235,12 +240,12 @@ def PyInit_counter_module() abi(.c) -> PythonObject:
 ### Method signatures — two patterns
 
 | Pattern         | First parameter                               | Use when                     |
-|-----------------|-----------------------------------------------|------------------------------|
+| --------------- | --------------------------------------------- | ---------------------------- |
 | Manual downcast | `py_self: PythonObject`                       | Need raw PythonObject access |
 | Auto downcast   | `self_ptr: Pointer[Self, MutUnsafeAnyOrigin]` | Simpler, direct field access |
 
-`def_method` requires exactly the auto-downcast type, so copy it as is.
-Anywhere else, never write an any-origin (see the `mojo-syntax` skill).
+`def_method` requires exactly the auto-downcast type, so copy it as is. Anywhere
+else, never write an any-origin (see the `mojo-syntax` skill).
 
 Both are registered with `.def_method[Type.method]("name")`.
 
@@ -273,10 +278,10 @@ print(my_module.add(1, 2))
 
 The module name in `PyInit_<name>` must match the `.mojo` filename.
 
-The `.mojo` file must not contain a `main()` function when built as a
-shared library (`mojo.importer` or `--emit shared-lib`). The compiler
-rejects it with `error: shared library should not contain a 'main'
-function`. Keep test/CLI code in a separate file.
+The `.mojo` file must not contain a `main()` function when built as a shared
+library (`mojo.importer` or `--emit shared-lib`). The compiler rejects it with
+`error: shared library should not contain a 'main' function`. Keep test/CLI code
+in a separate file.
 
 ### Returning Mojo values to Python
 

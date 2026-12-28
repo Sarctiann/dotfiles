@@ -1,6 +1,12 @@
 ---
 name: free-disk-space
-description: Use when the user asks to reclaim disk space or clean caches and build outputs — "free space", "clean caches", "delete the targets", "disk is full", "limpia", "libera espacio", "borra los targets", "quedó poco disco", or after a long build session. Measures before deleting, separates rebuildable caches from user data, and asks before anything that needs a re-download or belongs to another app.
+description:
+  Use when the user asks to reclaim disk space or clean caches and build outputs
+  — "free space", "clean caches", "delete the targets", "disk is full",
+  "limpia", "libera espacio", "borra los targets", "quedó poco disco", or after
+  a long build session. Measures before deleting, separates rebuildable caches
+  from user data, and asks before anything that needs a re-download or belongs
+  to another app.
 ---
 
 # Free Disk Space
@@ -34,35 +40,35 @@ that is always safe is listing sizes.
 
 ## Tiers
 
-| Tier | Meaning | Confirm? |
-|---|---|---|
-| 1 | Rebuildable offline, no network needed | no |
-| 2 | Rebuildable, needs a re-download | yes, one question for the whole tier |
-| 3 | Another app's cache, or the running toolchain | yes, item by item |
+| Tier | Meaning                                       | Confirm?                             |
+| ---- | --------------------------------------------- | ------------------------------------ |
+| 1    | Rebuildable offline, no network needed        | no                                   |
+| 2    | Rebuildable, needs a re-download              | yes, one question for the whole tier |
+| 3    | Another app's cache, or the running toolchain | yes, item by item                    |
 
 ## Inventory on this machine
 
 Sizes are a snapshot; re-measure every run.
 
-| Path | What it is | Rebuild cost | Tier |
-|---|---|---|---|
-| `$HOME/.cache/cargo-target` | every Rust build artifact (shared, see below) | full compile, minutes | 1 |
-| `<repo>/target` | per-project target when `CARGO_TARGET_DIR` is unset | full compile | 1 |
-| `<repo>/dist` | packaged releases, staged bundles | re-run the packager | 1 |
-| `<repo>/.playwright-mcp` | screenshots taken by the browser tool | ignore | 1 |
-| `$HOME/Library/Developer/Xcode/DerivedData` | Xcode build products | Xcode rebuild | 1 |
-| `$HOME/.cargo/registry/cache`, `.../src` | downloaded crate sources | re-download on next build | 2 |
-| `$HOME/.bun/install/cache` | bun's package tarballs | re-download | 2 |
-| `$HOME/.npm/_cacache` | npm's package tarballs | re-download | 2 |
-| `<repo>/node_modules` | installed JS deps | `bun install` / `npm i` | 2 |
-| `$HOME/Library/Caches/ms-playwright*` | browser binaries for Playwright | re-download | 2 |
-| `$HOME/Library/Caches/node-gyp` | compiled node headers | re-download | 2 |
-| Browser profiles (`zen`, `Google`, `Mozilla`) | sessions, logins | — | 3 |
-| `$HOME/.cache/opencode` | opencode plugin/skill cache | restart session | 3 |
+| Path                                          | What it is                                          | Rebuild cost              | Tier |
+| --------------------------------------------- | --------------------------------------------------- | ------------------------- | ---- |
+| `$HOME/.cache/cargo-target`                   | every Rust build artifact (shared, see below)       | full compile, minutes     | 1    |
+| `<repo>/target`                               | per-project target when `CARGO_TARGET_DIR` is unset | full compile              | 1    |
+| `<repo>/dist`                                 | packaged releases, staged bundles                   | re-run the packager       | 1    |
+| `<repo>/.playwright-mcp`                      | screenshots taken by the browser tool               | ignore                    | 1    |
+| `$HOME/Library/Developer/Xcode/DerivedData`   | Xcode build products                                | Xcode rebuild             | 1    |
+| `$HOME/.cargo/registry/cache`, `.../src`      | downloaded crate sources                            | re-download on next build | 2    |
+| `$HOME/.bun/install/cache`                    | bun's package tarballs                              | re-download               | 2    |
+| `$HOME/.npm/_cacache`                         | npm's package tarballs                              | re-download               | 2    |
+| `<repo>/node_modules`                         | installed JS deps                                   | `bun install` / `npm i`   | 2    |
+| `$HOME/Library/Caches/ms-playwright*`         | browser binaries for Playwright                     | re-download               | 2    |
+| `$HOME/Library/Caches/node-gyp`               | compiled node headers                               | re-download               | 2    |
+| Browser profiles (`zen`, `Google`, `Mozilla`) | sessions, logins                                    | —                         | 3    |
+| `$HOME/.cache/opencode`                       | opencode plugin/skill cache                         | restart session           | 3    |
 
 **The Rust target dir is shared.** `~/.cargo/config.toml` sets
 `build.target-dir = ~/.cache/cargo-target` for every Rust project on the
-machine, so `cargo clean` inside *any* repository wipes the builds of all of
+machine, so `cargo clean` inside _any_ repository wipes the builds of all of
 them. Say so when proposing it: the next `cargo test` or `tauri build` pays a
 full recompile, MuPDF included.
 
@@ -82,9 +88,9 @@ Add ad-hoc paths with `du -sh` when the user names one.
 ### 2. Propose
 
 Answer with a table: path, size, tier, and what the next build pays. Group by
-tier and ask one question covering Tier 1 + Tier 2; list Tier 3 separately.
-When the user already said "todo" or "sin preguntar", skip the question and
-delete Tiers 1 and 2, then report.
+tier and ask one question covering Tier 1 + Tier 2; list Tier 3 separately. When
+the user already said "todo" or "sin preguntar", skip the question and delete
+Tiers 1 and 2, then report.
 
 ### 3. Delete
 
@@ -116,20 +122,20 @@ find dist -mindepth 1 -maxdepth 1 ! -name ocr -exec rm -rf {} +
 df -h /
 ```
 
-Report freed space as the difference, plus a one-line list of what was
-deleted and what the next build will redo. If a restart is needed (browser
-binaries, JS deps), say it in one line.
+Report freed space as the difference, plus a one-line list of what was deleted
+and what the next build will redo. If a restart is needed (browser binaries, JS
+deps), say it in one line.
 
 ## Red flags
 
-| Thought | Reality |
-|---|---|
-| "I'll delete the whole cache, it's all regenerable" | `dist/ocr` and `dist/release` are not; check before wiping `dist`. |
-| "The user said clean everything" | They said disk space. Books, projects and outputs are still theirs. |
-| "Deleting the browser cache frees 2 GB fast" | And logs them out of every site. Tier 3. |
-| "`cargo clean` is the tidy way" | Here it wipes the shared target dir of every Rust project; use it knowingly. |
-| "No need to re-measure, I know it was 5 GB" | Report what `df` shows, not what you expected. |
-| "I'll skip the question, it's obviously cache" | One question per tier is cheap; rebuilding MuPDF twice is not. |
+| Thought                                             | Reality                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| "I'll delete the whole cache, it's all regenerable" | `dist/ocr` and `dist/release` are not; check before wiping `dist`.           |
+| "The user said clean everything"                    | They said disk space. Books, projects and outputs are still theirs.          |
+| "Deleting the browser cache frees 2 GB fast"        | And logs them out of every site. Tier 3.                                     |
+| "`cargo clean` is the tidy way"                     | Here it wipes the shared target dir of every Rust project; use it knowingly. |
+| "No need to re-measure, I know it was 5 GB"         | Report what `df` shows, not what you expected.                               |
+| "I'll skip the question, it's obviously cache"      | One question per tier is cheap; rebuilding MuPDF twice is not.               |
 
 ## Quick reference
 

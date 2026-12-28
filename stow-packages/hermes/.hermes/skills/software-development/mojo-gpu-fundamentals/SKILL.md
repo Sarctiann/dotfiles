@@ -1,6 +1,10 @@
 ---
 name: mojo-gpu-fundamentals
-description: The basics of how to program GPUs using Mojo. Use this skill in addition to mojo-syntax when writing Mojo code that targets GPUs or other accelerators. Use targeting code to NVIDIA, AMD, Apple silicon GPUs, or others. Use this skill to overcome misconceptions about how Mojo GPU code is written.
+description:
+  The basics of how to program GPUs using Mojo. Use this skill in addition to
+  mojo-syntax when writing Mojo code that targets GPUs or other accelerators.
+  Use targeting code to NVIDIA, AMD, Apple silicon GPUs, or others. Use this
+  skill to overcome misconceptions about how Mojo GPU code is written.
 ---
 
 <!-- EDITORIAL GUIDELINES FOR THIS SKILL FILE
@@ -23,7 +27,7 @@ Mojo GPU programming has **no CUDA syntax**. No `__global__`, `__device__`,
 ## Not-CUDA — key concept mapping
 
 | CUDA / What you'd guess                 | Mojo GPU                                                                             |
-|-----------------------------------------|--------------------------------------------------------------------------------------|
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
 | `__global__ void kernel(...)`           | Plain `def kernel(...)` — no decorator                                               |
 | `kernel<<<grid, block>>>(args)`         | `ctx.enqueue_function[kernel](args, grid_dim=..., block_dim=...)`                    |
 | `cudaMalloc(&ptr, size)`                | `ctx.enqueue_create_buffer[dtype](count)`                                            |
@@ -60,9 +64,9 @@ from layout import Idx, row_major, stack_allocation
 ## Kernel definition
 
 Kernels are **plain functions** — no decorator, no special return type.
-Parameterize the layout type using the `TensorLayout` trait so the kernel
-works with any compatible layout. **`comptime assert tensor.flat_rank == N` is
-mandatory in *any* function that subscripts a `TileTensor`** — kernels,
+Parameterize the layout type using the `TensorLayout` trait so the kernel works
+with any compatible layout. **`comptime assert tensor.flat_rank == N` is
+mandatory in _any_ function that subscripts a `TileTensor`** — kernels,
 host-side helpers, CPU reference impls, etc. Without it, `tensor[r, c]` fails
 with `"invalid call to '__getitem__': lacking evidence to prove correctness"`.
 The assert unlocks N-D indexing:
@@ -84,14 +88,16 @@ def my_kernel[
 - Kernel functions cannot raise.
 - Scalar kernel arguments must be fixed-width: `Int32`, `Int64`, `UInt32`,
   `Float32`, or `UInt8` for a flag. `Int`, `UInt` and `Bool` aren't
-  `DevicePassable`. Passing one fails with `constraint failed: Int and UInt
-  do not conform to DevicePassable` at the end of a long instantiation trace,
-  or, for `Bool`, `an element of 'encoded_args' with type 'Bool' does not
-  conform to trait 'DevicePassable'`. `Int` is fine inside the kernel body.
+  `DevicePassable`. Passing one fails with
+  `constraint failed: Int and UInt do not conform to DevicePassable` at the end
+  of a long instantiation trace, or, for `Bool`,
+  `an element of 'encoded_args' with type 'Bool' does not conform to trait 'DevicePassable'`.
+  `Int` is fine inside the kernel body.
 - `global_idx.x` returns `Int`, so compare it with `Int(size)`.
 - For simple cases with a single fixed layout, `type_of(layout)` also works:
   `MutTileTensor[dtype, type_of(layout), MutUnsafeUntrackedOrigin]`.
-- Follow the [pointer and tensor argument rules](../mojo-syntax/references/idiomatic-mojo.md)
+- Follow the
+  [pointer and tensor argument rules](../mojo-syntax/references/idiomatic-mojo.md)
   for kernel entry points and device helpers.
 
 ## TileTensor — the primary GPU data abstraction
@@ -172,10 +178,10 @@ var val = tensor[row, col].cast[DType.float32]()    # cast element
 ### Element type mismatch across layouts — use `rebind`
 
 `tensor[idx]` returns `SIMD[dtype, layout_expr]` where `layout_expr` is a
-compile-time expression derived from the layout. Two tensors with
-**different layouts** produce element types that don't unify, even if both are
-scalars (width 1). This causes `__iadd__` / arithmetic errors when accumulating
-products from different-layout tensors.
+compile-time expression derived from the layout. Two tensors with **different
+layouts** produce element types that don't unify, even if both are scalars
+(width 1). This causes `__iadd__` / arithmetic errors when accumulating products
+from different-layout tensors.
 
 ```mojo
 # WRONG — fails when conv_kernel and s_data have different layouts:
@@ -257,8 +263,8 @@ ctx.enqueue_function[kernel_2d](
 ```
 
 **If the kernel takes any comptime parameters, you MUST bind them first** —
-passing the parameterized name directly to `enqueue_function` produces a wall
-of "no matching method" / "DevicePassable" template errors:
+passing the parameterized name directly to `enqueue_function` produces a wall of
+"no matching method" / "DevicePassable" template errors:
 
 ```mojo
 # WRONG — vector_add has a `LT: TensorLayout` parameter
@@ -547,8 +553,8 @@ var vec_tensor = tensor.vectorize[1, 4]()  # group elements into SIMD[4]
 
 ## Reduction pattern
 
-Pointer indexing is `ptr.unsafe_offset(i)[]` — bare `ptr[i]` is deprecated.
-Use `MutPointer` for outputs and `ImmPointer` for inputs; `UnsafePointer` was
+Pointer indexing is `ptr.unsafe_offset(i)[]` — bare `ptr[i]` is deprecated. Use
+`MutPointer` for outputs and `ImmPointer` for inputs; `UnsafePointer` was
 removed.
 
 ```mojo
@@ -615,14 +621,14 @@ bench.bench_function(
 ```
 
 `Bencher.iter_custom` takes no `DeviceContext` — that form lives in
-`max.benchmark`. Both the bench function and the launch closure are passed
-as values; give each an explicit capture list (`{imm}`, `{var}`, or named
+`max.benchmark`. Both the bench function and the launch closure are passed as
+values; give each an explicit capture list (`{imm}`, `{var}`, or named
 captures).
 
 ## Hardware details
 
 | Property      | NVIDIA          | AMD CDNA     | AMD RDNA      |
-|---------------|-----------------|--------------|---------------|
+| ------------- | --------------- | ------------ | ------------- |
 | Warp size     | 32              | 64           | 32            |
 | Shared memory | 48-228 KB/block | 64 KB/block  | configurable  |
 | Tensor cores  | SM70+ (WMMA)    | Matrix cores | WMMA (RDNA3+) |
