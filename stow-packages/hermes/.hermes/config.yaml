@@ -40,8 +40,6 @@ voice:
   require_wake_name: "true"
   wake_names:
     - Iris
-    - Eiris
-    - Irisa
   wake_name_fallback_min_words: 6
   wake_name_patterns:
     - \b[a-z]{0,4}iris?\b
@@ -54,6 +52,7 @@ voice:
     - oíme
     - necesito
     - podemos
+    - quiero
 
 tts:
   edge:

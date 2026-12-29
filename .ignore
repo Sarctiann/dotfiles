@@ -2,3 +2,4 @@
 !.config/
 !filter-out.md
 !local_config
+!.hermes/
