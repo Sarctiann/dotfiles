@@ -10,6 +10,13 @@ PROMPT="$HOME/.hermes/scripts/sarc_advance_prompt.md"
 OPENCODE="$HOME/.opencode/bin/opencode"
 MAX_SLICES="${1:-6}"
 
+# Wall-clock budget: the cron runner kills a script that outlives 3600 s, and a
+# mid-slice kill leaves the repo dirty. Never start a slice that would overrun
+# BUDGET, and cap each slice with a watchdog (macOS has no `timeout`).
+START_TS="$(date +%s)"
+BUDGET="${SARC_BUDGET:-3300}"
+SLICE_TIMEOUT="${SARC_SLICE_TIMEOUT:-2000}"
+
 mkdir -p "$RUN_DIR"
 LOG="$RUN_DIR/run.log"
 STATUS="$RUN_DIR/status.txt"
@@ -44,12 +51,20 @@ fi
 echo "===== $(date '+%Y-%m-%d %H:%M:%S') start (max $MAX_SLICES slices) =====" >>"$LOG"
 : >"$STATUS.tmp"
 for i in $(seq 1 "$MAX_SLICES"); do
+  remaining=$(( BUDGET - ( $(date +%s) - START_TS ) ))
+  if [ "$remaining" -lt "$SLICE_TIMEOUT" ]; then
+    echo "$(date '+%H:%M:%S') budget spent (${remaining}s left); stopping before slice $i" >>"$STATUS"
+    break
+  fi
   before="$(git rev-parse HEAD)"
   out="$RUN_DIR/out_$i.txt"
-  timeout_cmd=""
-command -v gtimeout >/dev/null 2>&1 && timeout_cmd="gtimeout 3600"
-  $timeout_cmd "$OPENCODE" run --auto --title "sarc-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1
+  "$OPENCODE" run --auto --title "sarc-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1 &
+  op_pid=$!
+  ( sleep "$SLICE_TIMEOUT"; kill -TERM "$op_pid" 2>/dev/null; sleep 5; kill -KILL "$op_pid" 2>/dev/null ) >/dev/null 2>&1 &
+  wd_pid=$!
+  wait "$op_pid"
   rc=$?
+  kill "$wd_pid" 2>/dev/null || true
   after="$(git rev-parse HEAD)"
   status_line="$(grep -m1 '^ITEM_STATUS:' "$out" || true)"
   slice_line="$(grep -m1 '^SLICE:' "$out" || true)"

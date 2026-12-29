@@ -12,6 +12,13 @@ PROMPT="$HOME/.hermes/scripts/cauce_advance_prompt.md"
 OPENCODE="$HOME/.opencode/bin/opencode"
 MAX_SLICES="${1:-3}"
 
+# Wall-clock budget: the cron runner kills a script that outlives 3600 s, and a
+# mid-slice kill leaves the repo dirty. Never start a slice that would overrun
+# BUDGET, and cap each slice with a watchdog (macOS has no `timeout`).
+START_TS="$(date +%s)"
+BUDGET="${CAUCE_BUDGET:-3300}"
+SLICE_TIMEOUT="${CAUCE_SLICE_TIMEOUT:-2000}"
+
 # opencode shells out to cargo / bun / git; make sure the tools are findable
 export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export BUN15="$HOME/.hermes/tools/bun-1.5.0-darwin-arm64/bun"
@@ -57,16 +64,24 @@ head_of() { git -C "$1" rev-parse HEAD 2>/dev/null || echo none; }
 echo "===== $(date '+%Y-%m-%d %H:%M:%S') start (max $MAX_SLICES slices) =====" >>"$LOG"
 : >"$STATUS.tmp"
 for i in $(seq 1 "$MAX_SLICES"); do
+  remaining=$(( BUDGET - ( $(date +%s) - START_TS ) ))
+  if [ "$remaining" -lt "$SLICE_TIMEOUT" ]; then
+    echo "$(date '+%H:%M:%S') budget spent (${remaining}s left); stopping before slice $i" >>"$STATUS"
+    break
+  fi
   before_cauce="$(head_of "$CAUCE_REPO")"
   before_game="$(head_of "$GAME_REPO")"
   out="$RUN_DIR/out_$i.txt"
-  timeout_cmd=""
-  command -v gtimeout >/dev/null 2>&1 && timeout_cmd="gtimeout 3600"
   (
     cd "$CAUCE_REPO" || cd "$HOME"
-    $timeout_cmd "$OPENCODE" run --auto --title "cauce-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1
-  )
+    exec "$OPENCODE" run --auto --title "cauce-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1
+  ) &
+  op_pid=$!
+  ( sleep "$SLICE_TIMEOUT"; kill -TERM "$op_pid" 2>/dev/null; sleep 5; kill -KILL "$op_pid" 2>/dev/null ) >/dev/null 2>&1 &
+  wd_pid=$!
+  wait "$op_pid"
   rc=$?
+  kill "$wd_pid" 2>/dev/null || true
   after_cauce="$(head_of "$CAUCE_REPO")"
   after_game="$(head_of "$GAME_REPO")"
   status_line="$(grep -m1 '^ITEM_STATUS:' "$out" || true)"

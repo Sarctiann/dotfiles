@@ -12,6 +12,13 @@ OPENCODE="$HOME/.opencode/bin/opencode"
 # runner kills a script that outlives its budget. Pass N as $1 to allow more.
 MAX_TASKS="${1:-1}"
 
+# Wall-clock budget: the cron runner kills a script that outlives 3600 s, and a
+# mid-slice kill leaves the repo dirty. Never start a slice that would overrun
+# BUDGET, and cap each slice with a watchdog (macOS has no `timeout`).
+START_TS="$(date +%s)"
+BUDGET="${S2E_BUDGET:-3300}"
+SLICE_TIMEOUT="${S2E_SLICE_TIMEOUT:-2700}"
+
 mkdir -p "$RUN_DIR"
 LOG="$RUN_DIR/run.log"
 STATUS="$RUN_DIR/status.txt"
@@ -45,13 +52,21 @@ fi
 echo "===== $(date '+%Y-%m-%d %H:%M:%S') start (max $MAX_TASKS tasks) =====" >>"$LOG"
 : >"$STATUS"
 for i in $(seq 1 "$MAX_TASKS"); do
+  remaining=$(( BUDGET - ( $(date +%s) - START_TS ) ))
+  if [ "$remaining" -lt "$SLICE_TIMEOUT" ]; then
+    echo "$(date '+%H:%M:%S') budget spent (${remaining}s left); stopping before task $i" >>"$STATUS"
+    break
+  fi
   before="$(git rev-parse HEAD)"
   out="$RUN_DIR/out_$i.txt"
-  timeout_cmd=""
-  command -v gtimeout >/dev/null 2>&1 && timeout_cmd="gtimeout 2700"
   echo "$(date '+%H:%M:%S') run $i start (HEAD ${before:0:7})" >>"$STATUS"
-  $timeout_cmd "$OPENCODE" run --auto --title "s2e-book-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1
+  "$OPENCODE" run --auto --title "s2e-book-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1 &
+  op_pid=$!
+  ( sleep "$SLICE_TIMEOUT"; kill -TERM "$op_pid" 2>/dev/null; sleep 5; kill -KILL "$op_pid" 2>/dev/null ) >/dev/null 2>&1 &
+  wd_pid=$!
+  wait "$op_pid"
   rc=$?
+  kill "$wd_pid" 2>/dev/null || true
   after="$(git rev-parse HEAD)"
   status_line="$(grep -m1 '^ITEM_STATUS:' "$out" || true)"
   slice_line="$(grep -m1 '^SLICE:' "$out" || true)"
