@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# hermes-clean-restart — pause the crons, let the advance loops finish (or kill
+# them with --force), restart the gateway, then resume every cron and run a
+# health sweep so interrupted work / errors get fixed immediately instead of
+# waiting for the next loop tick.
+#
+# Usage: hermes-clean-restart [--force]
+#
+# Run from a terminal OUTSIDE the gateway (hermes gateway restart refuses to
+# run from inside it). Lives in dotfiles local-bin/.local/bin and ~/.local/bin.
+set -uo pipefail
+
+FORCE=0
+[ "${1:-}" = "--force" ] && FORCE=1
+
+HERMES="${HERMES_BIN:-$HOME/.hermes/hermes-agent/.hermes/bin/hermes}"
+JOBS="$HOME/.hermes/cron/jobs.json"
+RUN_DIR="$HOME/.hermes/cache"
+OPENCODE_BIN="$HOME/.opencode/bin/opencode"
+
+say() { printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
+
+command -v "$HERMES" >/dev/null 2>&1 || { echo "hermes not found at $HERMES"; exit 1; }
+
+# ---- 1. remember enabled jobs and pause them (no new loop can start) --------
+mapfile -t paused_ids < <(python3 - "$JOBS" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+jobs = data if isinstance(data, list) else (data.get("jobs") or list(data.values()))
+for job in jobs:
+    if job.get("enabled"):
+        print(job.get("id") or job.get("job_id") or "")
+PY
+)
+for id in "${paused_ids[@]}"; do
+  [ -n "$id" ] || continue
+  "$HERMES" cron pause "$id" >/dev/null 2>&1 && say "paused $id" || say "could not pause $id"
+done
+say "paused ${#paused_ids[@]} job(s)"
+
+# ---- 2. wait for (or stop) the running advance loops -------------------------
+if [ "$FORCE" = 1 ]; then
+  say "--force: stopping advance loops"
+  pkill -TERM -f 'opencode/bin/opencode run --auto --title (sarc|cauce|s2e)-advance' 2>/dev/null || true
+  sleep 3
+  pkill -KILL -f 'opencode/bin/opencode run --auto --title (sarc|cauce|s2e)-advance' 2>/dev/null || true
+  pkill -TERM -f '(_advance)\.sh' 2>/dev/null || true
+  sleep 2
+fi
+waited=0
+while pgrep -f 'opencode/bin/opencode run --auto --title (sarc|cauce|s2e)-advance' >/dev/null 2>&1; do
+  if [ "$waited" -ge 720 ]; then
+    say "advance loops still running after 2 h; continuing anyway"
+    break
+  fi
+  sleep 10
+  waited=$((waited + 10))
+done
+say "advance loops idle (waited ${waited}s)"
+
+# ---- 3. restart the gateway and wait until it is back -----------------------
+say "restarting gateway"
+"$HERMES" gateway restart >/dev/null 2>&1 || say "gateway restart returned non-zero"
+up=0
+for _ in $(seq 1 60); do
+  if "$HERMES" gateway status >/dev/null 2>&1; then up=1; break; fi
+  sleep 2
+done
+sleep 3
+say "gateway $([ "$up" = 1 ] && echo up || echo 'status unknown — check hermes gateway status')"
+
+# ---- 4. resume the jobs that were paused ------------------------------------
+for id in "${paused_ids[@]}"; do
+  [ -n "$id" ] || continue
+  "$HERMES" cron resume "$id" >/dev/null 2>&1 && say "resumed $id" || say "resume FAILED for $id"
+done
+say "resumed ${#paused_ids[@]} job(s)"
+
+# ---- 5. health sweep: inspect state, fix what is off, run a prompt ----------
+# One fresh OpenCode session with the full context: read the cron state, the
+# loop status files, the repos' git state and the gateway log tail, fix
+# whatever got interrupted (dirty trees, stale locks, paused jobs), then
+# report. This replaces waiting for the next loop tick.
+SWEEP_PROMPT="Health sweep after a clean gateway restart. Do it now, read-only first, then fix:
+1. Reload ~/.hermes/cron/jobs.json and report every job's name, state, enabled, next_run_at, last_status, last_error. Any job NOT enabled+scheduled → resume it (hermes cron resume <id>). A last_status of error on an *_advance job: read its latest ~/.hermes/cron/output/<job_id>/*.md — if it says 'Blocked: script path resolves outside the scripts directory', check the script exists at ~/.hermes/scripts/<name>.sh as a regular file and re-run the job once with 'hermes cron run <id>' only if the cause is fixed; otherwise report why.
+2. For each loop (sarc-advance, cauce-advance, s2e-advance): tail ~/.hermes/cache/<name>-advance/status.txt and run.log; check for a stale .lock (a lock with no running driver → rmdir it) and for any opencode run process.
+3. In each repo (sarclang, cauce, score2ebook): git status --short, git log --oneline -3, and whether main is pushed ahead (git log origin/main..main). A dirty tree from an interrupted run: show the diff stat, and if it is clearly a half-applied slice, stash it with a message and report it — do NOT commit half work.
+4. Tail ~/.hermes/logs/gateway.log for ERROR/WARNING lines since the restart and report the last 10.
+5. Finish with a short summary: what is healthy, what was fixed, what is blocked and needs the maintainer."
+
+LOG="$RUN_DIR/restart-clean-$(date '+%Y%m%d-%H%M%S').log"
+say "health sweep → $LOG"
+(
+  cd "$HOME" && "$OPENCODE_BIN" run --auto --title "hermes health sweep" "$SWEEP_PROMPT"
+) >"$LOG" 2>&1
+say "health sweep finished (output: $LOG)"

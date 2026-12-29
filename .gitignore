@@ -91,6 +91,7 @@ stow-packages/claude/.claude/tasks/
 
 # Hermes local skills — machine/project-specific, never tracked
 stow-packages/hermes/.hermes/skills/
+stow-packages/hermes/.hermes/config.yaml.lock
 
 # Hermes secrets/state (stow package) — never track
 stow-packages/hermes/.hermes/.env
