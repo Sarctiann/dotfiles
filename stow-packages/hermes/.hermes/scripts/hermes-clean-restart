@@ -23,7 +23,11 @@ say() { printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
 command -v "$HERMES" >/dev/null 2>&1 || { echo "hermes not found at $HERMES"; exit 1; }
 
 # ---- 1. remember enabled jobs and pause them (no new loop can start) --------
-mapfile -t paused_ids < <(python3 - "$JOBS" <<'PY'
+# bash 3.2 on macOS: no `mapfile`, no empty-array expansion under `set -u`.
+ALL_IDS="$(mktemp "${TMPDIR:-/tmp}/hermes-clean-restart.XXXXXX")"
+PAUSED_FILE="$ALL_IDS.paused"
+: >"$PAUSED_FILE"
+python3 - "$JOBS" >"$ALL_IDS" <<'PY'
 import json, sys
 try:
     data = json.load(open(sys.argv[1]))
@@ -34,12 +38,18 @@ for job in jobs:
     if job.get("enabled"):
         print(job.get("id") or job.get("job_id") or "")
 PY
-)
-for id in "${paused_ids[@]}"; do
+paused_count=0
+while IFS= read -r id; do
   [ -n "$id" ] || continue
-  "$HERMES" cron pause "$id" >/dev/null 2>&1 && say "paused $id" || say "could not pause $id"
-done
-say "paused ${#paused_ids[@]} job(s)"
+  if "$HERMES" cron pause "$id" >/dev/null 2>&1; then
+    say "paused $id"
+    printf '%s\n' "$id" >>"$PAUSED_FILE"
+    paused_count=$((paused_count + 1))
+  else
+    say "could not pause $id"
+  fi
+done <"$ALL_IDS"
+say "paused $paused_count job(s)"
 
 # ---- 2. wait for (or stop) the running advance loops -------------------------
 if [ "$FORCE" = 1 ]; then
@@ -73,11 +83,12 @@ sleep 3
 say "gateway $([ "$up" = 1 ] && echo up || echo 'status unknown — check hermes gateway status')"
 
 # ---- 4. resume the jobs that were paused ------------------------------------
-for id in "${paused_ids[@]}"; do
+while IFS= read -r id; do
   [ -n "$id" ] || continue
   "$HERMES" cron resume "$id" >/dev/null 2>&1 && say "resumed $id" || say "resume FAILED for $id"
-done
-say "resumed ${#paused_ids[@]} job(s)"
+done <"$PAUSED_FILE"
+say "resumed $paused_count job(s)"
+rm -f "$ALL_IDS" "$PAUSED_FILE"
 
 # ---- 5. health sweep: inspect state, fix what is off, run a prompt ----------
 # One fresh OpenCode session with the full context: read the cron state, the
