@@ -295,7 +295,7 @@ dotfiles/
 │   ├── gh_releases.py      ← GitHub release binary installer
 │   ├── fonts.py            ← Nerd Font installer
 │   ├── stow.py             ← symlink management
-│   ├── hermes_setup.py     ← applies curated Hermes config (never symlinked)
+│   ├── hermes_setup.py     ← verifies Stow-symlinked Hermes config
 │   ├── manifest.py         ← tracks installed vs pre-existing for safe uninstall
 │   ├── cli_tools.py        ← CLI tools aggregator
 │   ├── npm_packages.py     ← npm global packages (auggie, gemini-cli)
@@ -322,7 +322,7 @@ Stage 1 handles the absolute minimum to get Python running. `stow`, `curl`, and 
 2.  **CLI tools** — neovim, ripgrep, fd, bat, lazygit, lazydocker, lazysql, gh, fzf, yazi
 3.  **Fonts** — installs the Nerd Font specified by `terminal_font` in `config.json`
 4.  **Stow** — creates symlinks for all stow packages
-5.  **Hermes** — copies the curated Hermes config into `~/.hermes/` when Hermes is installed and `hermes.enabled` is true
+5.  **Hermes** — verifies the Stow-symlinked Hermes config when Hermes is installed and `hermes.enabled` is true
 6.  **Git config** — prompts for identity vars, generates `~/.gitconfig` via `sync_git_config.py`
 7.  **Runtimes** — nvm + Node LTS, Bun, Rust (rustup), OpenCode, uv
 8.  **NPM packages** — auggie, gemini-cli (via bun, fallback npm)
@@ -632,13 +632,13 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
 
 ### Hermes Agent (Iris)
 
-- **Config** (`~/.hermes/config.yaml`): curated copy from
-  `stow-packages/hermes/.hermes/config.yaml`, applied by `tools_management/hermes_setup.py`.
-  It is copied rather than stow-symlinked because Hermes rewrites its config at runtime.
-  If the destination already exists and differs, the installer backs it up to
-  `~/.local/share/dotfiles/backups/hermes/` and records it in the manifest; uninstall
-  restores it. The step is gated by `hermes.enabled` in `config.json` and skipped with a
-  notice when `~/.hermes` is absent (Hermes not installed).
+- **Config** (`~/.hermes/config.yaml`): stow-symlinked from
+  `stow-packages/hermes/.hermes/config.yaml`, which is the single source of truth.
+  If a regular file already exists, `stow.py` backs it up to
+  `~/.local/share/dotfiles/backups/hermes/` and replaces it with the symlink; uninstall
+  restores it. The Hermes step in `tools_management/hermes_setup.py` verifies the symlink,
+  is gated by `hermes.enabled` in `config.json`, and is skipped with a notice when
+  `~/.hermes` is absent (Hermes not installed).
 - **Read-only identity files** (`~/.hermes/SOUL.md`, `profile.yaml`, `skins/iris.yaml`,
   `assets/`, `scripts/`): stow-symlinked via `stow-packages/hermes/`.
 - **Skills** (`~/.hermes/skills/`): local-only, never tracked and never stowed

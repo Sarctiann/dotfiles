@@ -7,38 +7,30 @@ here:
 - Skills are local-only (``~/.hermes/skills/``): they are learned and edited on
   this machine, never tracked in dotfiles and never stowed (excluded via
   ``.stowignore``).
-- ``~/.hermes/SOUL.md``, ``profile.yaml``, ``skins/iris.yaml``, ``assets/`` and
-  ``scripts/`` are read-only identity/configuration, so they are symlinked by
-  GNU Stow from ``stow-packages/hermes/.hermes/`` (same pattern as the other
-  stow packages).
-- ``~/.hermes/config.yaml`` is intentionally excluded from Stow via
-  ``.stowignore`` because Hermes rewrites it at runtime; this module applies a
-  regular copy from ``stow-packages/hermes/.hermes/config.yaml`` instead, so
-  Hermes never writes into the repo.
+- ``~/.hermes/SOUL.md``, ``profile.yaml``, ``skins/iris.yaml``, ``assets/``,
+  ``scripts/`` and ``config.yaml`` are read-only identity/configuration, so
+  they are symlinked by GNU Stow from ``stow-packages/hermes/.hermes/`` (same
+  pattern as the other stow packages).  The tracked copy of ``config.yaml`` is
+  the single source of truth.
+- If ``~/.hermes/config.yaml`` already exists as a regular file, ``stow.py``
+  backs it up to ``~/.local/share/dotfiles/backups/hermes/`` and replaces it
+  with the Stow symlink.
 - Secrets and state (``.env``, ``auth.json``, ``state.db``, sessions, logs,
   caches) are never tracked and never touched.
 
-Policy for existing files: if ``~/.hermes/config.yaml`` already exists with
-different content, it is copied to ``~/.local/share/dotfiles/backups/hermes/``
-(the same backup directory used by ``stow.py``), recorded in the manifest, and
-replaced by the curated copy.  Identical files are left untouched.  On
-uninstall the recorded backup is restored, or the applied file is removed when
-there was no predecessor.
+This module only verifies the Stow symlink and clears legacy manifest entries
+from when ``config.yaml`` was copied instead of symlinked.
 """
 
-import shutil
 from pathlib import Path
 
 import manifest as mf
 from core import STOW_DIR
-from stow import BACKUP_DIR
 
 HERMES_HOME = Path.home() / ".hermes"
 CONFIG_REL = Path(".hermes/config.yaml")
 CONFIG_SOURCE = STOW_DIR / "hermes" / CONFIG_REL
 CONFIG_TARGET = Path.home() / CONFIG_REL
-HERMES_BACKUP_DIR = BACKUP_DIR / "hermes"
-CONFIG_BACKUP = HERMES_BACKUP_DIR / CONFIG_REL
 
 
 def hermes_enabled(config: dict) -> bool:
@@ -46,71 +38,64 @@ def hermes_enabled(config: dict) -> bool:
     return bool(config.get("hermes", {}).get("enabled", False))
 
 
-def _manifest_section(manifest: dict) -> dict:
+def _prerequisites_ok(config: dict) -> bool:
+    if not hermes_enabled(config):
+        print("🛰  Hermes: skipped (hermes.enabled is false)")
+        return False
+    if not HERMES_HOME.is_dir():
+        print("🛰  Hermes: skipped (~/.hermes not found; install Hermes Agent first)")
+        return False
+    if not CONFIG_SOURCE.is_file():
+        print(f"   ⚠  Hermes config source not found: {CONFIG_SOURCE}")
+        return False
+    return True
+
+
+def _is_linked() -> bool:
+    return (
+        CONFIG_TARGET.is_symlink()
+        and CONFIG_TARGET.resolve() == CONFIG_SOURCE.resolve()
+    )
+
+
+def _clear_legacy_manifest() -> None:
+    """Drop manifest entries from the old config-copy implementation."""
+    manifest = mf.load()
     section = manifest.setdefault("hermes", {})
-    section.setdefault("applied", [])
-    section.setdefault("backups", {})
-    return section
+    applied = list(section.get("applied", []))
+    backups = dict(section.get("backups", {}))
+    rel_key = CONFIG_REL.as_posix()
+    changed = False
+    if rel_key in applied:
+        applied.remove(rel_key)
+        changed = True
+    if rel_key in backups:
+        backups.pop(rel_key)
+        changed = True
+    if changed:
+        section["applied"] = applied
+        section["backups"] = backups
+        mf.save(manifest)
 
 
 def _check(config: dict) -> None:
-    if not hermes_enabled(config):
-        print("🛰  Hermes: skipped (hermes.enabled is false)")
+    if not _prerequisites_ok(config):
         return
-    if not HERMES_HOME.is_dir():
-        print("🛰  Hermes: skipped (~/.hermes not found; install Hermes Agent first)")
-        return
-    if not CONFIG_SOURCE.is_file():
-        print(f"   ⚠  Hermes config source not found: {CONFIG_SOURCE}")
-        return
-    up_to_date = (
-        CONFIG_TARGET.is_file()
-        and not CONFIG_TARGET.is_symlink()
-        and CONFIG_TARGET.read_bytes() == CONFIG_SOURCE.read_bytes()
-    )
-    print(f"   {'✅' if up_to_date else '⬜'} ~/.hermes/config.yaml")
+    print(f"   {'✅' if _is_linked() else '⬜'} ~/.hermes/config.yaml (stow symlink)")
 
 
 def _install_config(config: dict) -> None:
-    if not hermes_enabled(config):
-        print("🛰  Hermes: skipped (hermes.enabled is false)")
-        return
-    if not HERMES_HOME.is_dir():
-        print("🛰  Hermes: skipped (~/.hermes not found; install Hermes Agent first)")
-        return
-    if not CONFIG_SOURCE.is_file():
-        print(f"   ⚠  Hermes config source not found: {CONFIG_SOURCE}")
+    if not _prerequisites_ok(config):
         return
 
-    manifest = mf.load()
-    section = _manifest_section(manifest)
-    rel_key = CONFIG_REL.as_posix()
-    source_bytes = CONFIG_SOURCE.read_bytes()
-
-    if CONFIG_TARGET.is_symlink() or CONFIG_TARGET.exists():
-        if (
-            CONFIG_TARGET.is_file()
-            and not CONFIG_TARGET.is_symlink()
-            and CONFIG_TARGET.read_bytes() == source_bytes
-        ):
-            print("   ✓ ~/.hermes/config.yaml already up to date")
-            return
-        if CONFIG_TARGET.is_dir() and not CONFIG_TARGET.is_symlink():
-            print("   ⚠  ~/.hermes/config.yaml is a directory — skipping")
-            return
-        if CONFIG_TARGET.exists():
-            CONFIG_BACKUP.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(CONFIG_TARGET, CONFIG_BACKUP)
-            section["backups"][rel_key] = str(CONFIG_BACKUP)
-            print("   (backed up ~/.hermes/config.yaml)")
-        CONFIG_TARGET.unlink()
-
-    CONFIG_TARGET.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(CONFIG_SOURCE, CONFIG_TARGET)
-    if rel_key not in section["applied"]:
-        section["applied"].append(rel_key)
-    mf.save(manifest)
-    print("   ✓ applied ~/.hermes/config.yaml")
+    _clear_legacy_manifest()
+    if _is_linked():
+        print("   ✓ ~/.hermes/config.yaml is stow-symlinked")
+        return
+    if CONFIG_TARGET.is_dir() and not CONFIG_TARGET.is_symlink():
+        print("   ⚠  ~/.hermes/config.yaml is a directory — skipping")
+        return
+    print("   ⚠  ~/.hermes/config.yaml is not stow-symlinked; run the Stow step")
 
 
 def _uninstall_hermes(_: dict) -> None:
@@ -120,38 +105,16 @@ def _uninstall_hermes(_: dict) -> None:
         return
 
     section = manifest.get("hermes") or {}
+    rel_key = CONFIG_REL.as_posix()
     applied = list(section.get("applied", []))
     backups = dict(section.get("backups", {}))
-    rel_paths = sorted(set(applied) | set(backups))
-    if not rel_paths:
+    if rel_key not in applied and rel_key not in backups:
         print("   (nothing to uninstall for Hermes)")
         return
 
-    print("🗑  Restoring Hermes config...")
-    for rel in rel_paths:
-        target = Path.home() / rel
-        backup = Path(backups[rel]) if rel in backups else None
-        if backup and backup.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.is_symlink() or target.is_file():
-                target.unlink()
-            shutil.copy2(backup, target)
-            backup.unlink()
-            print(f"   (restored {rel})")
-        elif target.is_symlink() or target.is_file():
-            target.unlink()
-            print(f"   (removed ~/{rel})")
-        else:
-            print(f"   (nothing to remove for {rel})")
-
-    for directory in (CONFIG_BACKUP.parent, HERMES_BACKUP_DIR):
-        try:
-            directory.rmdir()
-        except OSError:
-            pass
-
     manifest["hermes"] = {"applied": [], "backups": {}}
     mf.save(manifest)
+    print("   (cleared legacy Hermes config entries; stow restores the backup)")
 
 
 def run_hermes_setup(config: dict, mode: str = "install") -> None:

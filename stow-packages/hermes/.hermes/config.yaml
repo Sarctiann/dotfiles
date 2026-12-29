@@ -1,6 +1,6 @@
 # Curated Hermes Agent configuration (applied by the dotfiles installer).
-# Hermes rewrites ~/.hermes/config.yaml at runtime, so this file is copied by
-# tools_management/hermes_setup.py rather than stow-symlinked.
+# Hermes may rewrite ~/.hermes/config.yaml at runtime; the Stow symlink makes
+# this tracked dotfiles copy the single source of truth.
 # Secrets belong in ~/.hermes/.env and ~/.hermes/auth.json, never here.
 
 model:
@@ -33,10 +33,14 @@ agent:
 voice:
   auto_tts_mode: all
   auto_tts: true
-  start_enabled: true
   instructions: Reply in Spanish, warm and concise; keep spoken replies to one to three short sentences.
   record_key: alt+space
+  start_enabled: true
   playback_volume: 0.5
+  require_wake_name: "true"
+  wake_names:
+    - Iris
+  wake_name_fallback_min_words: 6
 
 tts:
   edge:
@@ -48,22 +52,25 @@ approvals:
 
 command_allowlist:
   - chmod +x followed by immediate execution
-
+  - shell_rc_write
+_default_plugins_installed:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+    offer_version: 2
 plugins:
   enabled:
     - google
     - hermes-mobile-app-connector
     - qqbot
     - weixin
-
-telemetry:
-  shared_metrics:
-    enabled: false
-    send: false
-
 web:
   backend: tavily
-
 platforms:
   discord:
     home_channel:
@@ -71,10 +78,16 @@ platforms:
       chat_id: '1584676975270953104'
       name: Iris DM
       user_id: '780260362318381056'
-
+    voice_channel_inactivity_timeout_seconds: 3600
+_config_version: 61
 mcp_servers:
   s2e:
     command: /Applications/s2eUI.app/Contents/MacOS/s2e-app
     args:
       - mcp
     enabled: true
+onboarding:
+  seen:
+    busy_input_prompt: true
+stt:
+  language: es
