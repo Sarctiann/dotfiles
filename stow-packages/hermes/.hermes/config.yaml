@@ -103,3 +103,5 @@ onboarding:
     busy_input_prompt: true
 stt:
   language: es
+discord:
+  voice_channel_inactivity_timeout_seconds: 3600
