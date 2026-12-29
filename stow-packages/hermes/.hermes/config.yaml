@@ -40,7 +40,20 @@ voice:
   require_wake_name: "true"
   wake_names:
     - Iris
+    - Eiris
+    - Irisa
   wake_name_fallback_min_words: 6
+  wake_name_patterns:
+    - \b[a-z]{0,4}iris?\b
+    - \bir+[iy]?s\b
+  wake_words:
+    - escuchar
+    - escuchá
+    - escuchame
+    - oime
+    - oíme
+    - necesito
+    - podemos
 
 tts:
   edge:
@@ -75,9 +88,9 @@ platforms:
   discord:
     home_channel:
       platform: discord
-      chat_id: '1584676975270953104'
+      chat_id: "1584676975270953104"
       name: Iris DM
-      user_id: '780260362318381056'
+      user_id: "780260362318381056"
     voice_channel_inactivity_timeout_seconds: 3600
 _config_version: 61
 mcp_servers:
