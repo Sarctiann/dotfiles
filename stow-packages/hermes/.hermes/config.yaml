@@ -56,7 +56,7 @@ voice:
 
 tts:
   edge:
-    voice: es-AR-ElenaNeural
+    voice: es-UY-ValentinaNeural
     speed: 1.2
 
 approvals:
