@@ -69,6 +69,28 @@ return {
           cycle_win(picker, -1)
         end,
       },
+      -- <leader>sg (live grep): hits from files of the same type as the buffer
+      -- the picker was opened from come first; the rest keep the default order.
+      sources = {
+        grep = {
+          -- the transform runs in an async fast-event context, so it may only do
+          -- string work: the current buffer's extension is captured here instead.
+          config = function(o)
+            local name = vim.api.nvim_buf_get_name(vim.api.nvim_get_current_buf())
+            local ext = name:match("%.([^./\\]+)$") or ""
+            o.transform = function(item)
+              local iext = item.file and item.file:match("%.([^./\\]+)$") or ""
+              item.same_ext = (ext ~= "" and iext == ext) and 1 or 0
+              return item
+            end
+            return o
+          end,
+          -- live grep keeps matcher.pattern empty (rg does the filtering), so the
+          -- sorter only runs with sort_empty on; order inside each group stays rg's.
+          matcher = { sort_empty = true },
+          sort = { fields = { "same_ext:desc", "idx" } },
+        },
+      },
       win = {
         input = {
           keys = {
