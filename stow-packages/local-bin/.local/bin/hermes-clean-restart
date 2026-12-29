@@ -72,15 +72,37 @@ done
 say "advance loops idle (waited ${waited}s)"
 
 # ---- 3. restart the gateway and wait until it is back -----------------------
-say "restarting gateway"
-"$HERMES" gateway restart >/dev/null 2>&1 || say "gateway restart returned non-zero"
+# `hermes gateway restart` refuses (exit 1) when live sessions exist and stdin is
+# not a TTY — which is exactly this script's case (an open agent session IS the
+# live work). `-y/--interrupt` says: interrupt them and restart. Output is kept
+# in a file so a refusal is visible instead of silently swallowed.
+pid_before="$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('$HOME/.hermes/gateway.pid')); print(d.get('pid',''))
+except Exception: print('')
+")"
+RESTART_LOG="$HOME/.hermes/cache/restart-gateway-$(date '+%Y%m%d-%H%M%S').log"
+say "restarting gateway (pid before: ${pid_before:-unknown})"
+if ! "$HERMES" gateway restart --interrupt >"$RESTART_LOG" 2>&1; then
+  say "gateway restart returned non-zero — see $RESTART_LOG"
+  tail -5 "$RESTART_LOG" | sed 's/^/    /'
+fi
 up=0
 for _ in $(seq 1 60); do
-  if "$HERMES" gateway status >/dev/null 2>&1; then up=1; break; fi
+  pid_now="$(python3 -c "
+import json
+try:
+    print(json.load(open('$HOME/.hermes/gateway.pid')).get('pid',''))
+except Exception: print('')
+")"
+  if [ -n "$pid_now" ] && [ "$pid_now" != "$pid_before" ] && "$HERMES" gateway status >/dev/null 2>&1; then
+    up=1
+    break
+  fi
   sleep 2
 done
-sleep 3
-say "gateway $([ "$up" = 1 ] && echo up || echo 'status unknown — check hermes gateway status')"
+say "gateway $([ "$up" = 1 ] && echo "restarted (new pid ${pid_now})" || echo 'DID NOT restart — pid unchanged; check '"$RESTART_LOG")"
 
 # ---- 4. resume the jobs that were paused ------------------------------------
 while IFS= read -r id; do
