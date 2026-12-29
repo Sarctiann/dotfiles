@@ -227,7 +227,14 @@ need for a manual `action=run`).
 script already in flight, and the cancel reply acknowledges the request while
 reporting `status: running`, so confirm with `pgrep -fl '<name>_advance.sh'` a
 few seconds later that the driver and its `opencode run` child are gone. A
-cancelled tick leaves the repo dirty → step 6. For the plain "pause the crons
+cancelled tick leaves the repo dirty and its
+`~/.hermes/cache/<name>-advance/.lock` behind → step 6.
+
+**A manual `cronjob_manage action=run` can be cancelled from outside too** (its
+notification arrives ~45 min later reading `FAILED — cancelled on request
+(hermes cron cancel)`). Treat it like any cancelled tick: no driver left,
+dirty tree, leftover `.lock` → step 6, and do not report the cancelled run's
+partial slices as a result — only what `git log` shows as committed counts. For the plain "pause the crons
 before I restart the gateway" request: pause every job from
 `cronjob_manage action=list`, cancel any run that is mid-flight, verify no
 `*_advance.sh` / `opencode run` process is left, and report the paused names;
@@ -260,8 +267,10 @@ the gateway restart itself is the user's to run from another terminal.
    not a loop failure.
 6. **A tick killed mid-slice (by the pause/cancel above, a gateway restart, or
    the Cron timeout) leaves its repo dirty, and the driver's dirty-tree bail-out
-   then wedges every later tick** (`dirty tree in <repo>, skipping run`). Clear
-   it with a fresh `opencode run` whose prompt carries the full
+   then wedges every later tick** (`dirty tree in <repo>, skipping run`). First
+   clear the leftover lock directory once `pgrep -fl '<name>_advance'` is empty
+   (the empty dir can be removed with `rmdir`; a stuck lock blocks the next tick
+   until the 3–4 h stale reclaim). Then clear the tree with a fresh `opencode run` whose prompt carries the full
    `git status --short` list and says: finish the slice (run the repo's suites,
    commit on `main`, push) or, if it cannot be finished honestly, revert it
    cleanly (`git checkout -- .` plus removing the untracked scratch file) so the
@@ -311,6 +320,35 @@ notes at `~/.hermes/notes/iris-images.md` (not tracked in dotfiles). Read them
 before generating any image or clip — character sheet, wardrobe and lighting
 rules, weekly/on-demand workflow, the video recipe and delivery tone all live
 there, never in this skill.
+
+- **Re-read the notes at the start of every set** — the workflow shape there
+  evolves (number of stills, an extra clip-source image, new delivery rules), so
+  a brief written from an old scratch copy or from memory ships the previous
+  shape and burns a whole generation run; if you notice a dispatched brief is
+  stale, kill that job, write a NEW brief file (`write_file` refuses to
+  overwrite one it has not just read) and relaunch under a new `--title`, then
+  ignore the old job's late completion ping.
+- **A rule change is two writes in the same turn**: the private notes AND the
+  weekly cron job's prompt (`cronjob_manage action=update job_id=… prompt=…`).
+  The cron prompt carries its own restatement of the workflow steps; it does not
+  pick a changed rule up from the notes alone. Read the job's current prompt out
+  of `~/.hermes/cron/jobs.json` (the record's `prompt` field), patch that string
+  and pass the whole result — never retype a long prompt from memory.
+- **Model choice: prefer OpenCode Go (Go Plus) models over Console/Zen ones**
+  (maintainer's standing rule). Check the model catalogue
+  (`GET https://opencode.ai/console/api/v1/models`, normal User-Agent) for an
+  `image` or `video` model under the `opencode-go` provider first and use
+  `opencode-go/<id>`; fall back to `opencode/<id>` (Console, billed from the
+  workspace balance) only when Go lists none. The last check found Go Plus
+  listing only chat/decision/embedding models — re-check the catalogue when new
+  models land rather than assuming either way; the chosen model and this rule
+  are also recorded in the private notes.
+- **"Send me all the photos/videos" in the vault** (`outdoor/`, `balcony/`,
+  `indoor/`): enumerate programmatically with
+  `find <dir> -maxdepth 2 -type f \( -name '*.webp' -o -name '*.mp4' \) | sort`,
+  build the `MEDIA:<abs path>` lines from that listing (never hand-type paths),
+  group them by folder in the reply, and state the total you counted before
+  sending.
 
 ## Cron jobs that run OpenCode (agent-mode jobs: photos, digests)
 
