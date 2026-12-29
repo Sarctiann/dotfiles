@@ -1,12 +1,16 @@
 """Hermes Agent configuration step.
 
 Hermes Agent installs itself under ~/.hermes/ (a ~6 GB checkout) and is not
-tracked by dotfiles.  Only the hand-authored configuration is reproduced here:
+tracked by dotfiles.  Only the portable identity/configuration is reproduced
+here:
 
-- ``~/.hermes/SOUL.md``, ``profile.yaml``, ``skins/iris.yaml``, ``scripts/``
-  and custom skills are read-only configuration, so they are symlinked by GNU
-  Stow from ``stow-packages/hermes/.hermes/`` (same pattern as the other stow
-  packages).
+- Skills are local-only (``~/.hermes/skills/``): they are learned and edited on
+  this machine, never tracked in dotfiles and never stowed (excluded via
+  ``.stowignore``).
+- ``~/.hermes/SOUL.md``, ``profile.yaml``, ``skins/iris.yaml``, ``assets/`` and
+  ``scripts/`` are read-only identity/configuration, so they are symlinked by
+  GNU Stow from ``stow-packages/hermes/.hermes/`` (same pattern as the other
+  stow packages).
 - ``~/.hermes/config.yaml`` is intentionally excluded from Stow via
   ``.stowignore`` because Hermes rewrites it at runtime; this module applies a
   regular copy from ``stow-packages/hermes/.hermes/config.yaml`` instead, so

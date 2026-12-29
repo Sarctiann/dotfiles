@@ -89,6 +89,9 @@ stow-packages/claude/.claude/shell-snapshots/
 stow-packages/claude/.claude/todos/
 stow-packages/claude/.claude/tasks/
 
+# Hermes local skills — machine/project-specific, never tracked
+stow-packages/hermes/.hermes/skills/
+
 # Hermes secrets/state (stow package) — never track
 stow-packages/hermes/.hermes/.env
 stow-packages/hermes/.hermes/auth.json

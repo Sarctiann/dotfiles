@@ -24,3 +24,7 @@
 # Hermes config is copied by hermes_setup.py, never symlinked: Hermes rewrites
 # its config at runtime and a symlink would make it write into the repo.
 **/.hermes/config.yaml
+
+# Hermes local skills are machine/project-specific and live only in ~/.hermes/skills,
+# never in dotfiles. Ignore any local copy so stow never links it.
+**/.hermes/skills

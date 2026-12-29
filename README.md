@@ -270,7 +270,7 @@ dotfiles/
 │   ├── opencode/           ← OpenCode config (agents, skills, themes, quota, notifier)
 │   ├── augment/            ← Augment user-level config (AGENTS.md, skills)
 │   ├── gemini/             ← Gemini CLI config (policies, custom-skills)
-│   ├── hermes/             ← Hermes Agent curated config, SOUL, iris skin, custom skills
+│   ├── hermes/             ← Hermes Agent curated config, SOUL, iris skin, assets, scripts
 │   ├── bat/                ← bat theme (.config/bat/config)
 │   ├── lazygit/            ← lazygit config with tokyonight theme
 │   ├── lazydocker/         ← lazydocker config with tokyonight theme
@@ -639,9 +639,10 @@ sets the free RAM to keep, default 2048 MB). It re-runs itself with `sudo`.
   `~/.local/share/dotfiles/backups/hermes/` and records it in the manifest; uninstall
   restores it. The step is gated by `hermes.enabled` in `config.json` and skipped with a
   notice when `~/.hermes` is absent (Hermes not installed).
-- **Read-only files** (`~/.hermes/SOUL.md`, `profile.yaml`, `skins/iris.yaml`, and the
-  custom skills `opencode`, `cauce-framework`, `sarc-language`): stow-symlinked via
-  `stow-packages/hermes/`.
+- **Read-only identity files** (`~/.hermes/SOUL.md`, `profile.yaml`, `skins/iris.yaml`,
+  `assets/`, `scripts/`): stow-symlinked via `stow-packages/hermes/`.
+- **Skills** (`~/.hermes/skills/`): local-only, never tracked and never stowed
+  (ignored via `.stowignore`).
 - **Secrets and state** (`~/.hermes/.env`, `auth.json`, `state.db`, sessions, logs, caches)
   are never tracked or copied.
 - **Commands**: a `hermes` shell function makes the bare command open stock Hermes
