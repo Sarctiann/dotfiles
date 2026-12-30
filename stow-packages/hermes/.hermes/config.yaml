@@ -79,6 +79,7 @@ plugins:
   enabled:
     - google
     - hermes-mobile-app-connector
+    - iris-mansion
     - iris-singleton
     - qqbot
     - weixin
