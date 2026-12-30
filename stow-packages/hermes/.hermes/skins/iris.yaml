@@ -61,6 +61,6 @@ banner_logo: "[#bb9af7]██╗ ██████╗  ██╗ ████�
 banner_hero: "[#bb9af7]   ✦   [/]\n[#7dcfff] ✦   ✦ [/]\n[#bb9af7]   ✦   [/]\n[#7dcfff]\
   \  ✧ ✧  [/]"
 # Machine-local asset; skipped gracefully if absent on a fresh install.
-banner_avatar: ~/.hermes/assets/iris-avatar-animated-1024.webp
+banner_avatar: ~/.hermes/assets/iris-avatar-loop-1024.webp
 banner_avatar_persistent: true
 banner_compact: false
