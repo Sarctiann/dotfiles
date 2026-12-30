@@ -79,8 +79,10 @@ plugins:
   enabled:
     - google
     - hermes-mobile-app-connector
+    - iris-singleton
     - qqbot
     - weixin
+  disabled: []
 web:
   backend: tavily
 platforms:

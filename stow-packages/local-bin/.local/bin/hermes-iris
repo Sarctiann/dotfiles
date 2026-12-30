@@ -1,0 +1,13 @@
+#!/bin/bash
+# Start the Iris TUI attached to the canonical singleton session kept in
+# $HERMES_HOME/iris-session.txt (falls back to a plain start when missing).
+home="${HERMES_HOME:-$HOME/.hermes}"
+pointer="$home/iris-session.txt"
+sid=""
+if [[ -r "$pointer" ]]; then
+  sid="$(tr -d '[:space:]' < "$pointer")"
+fi
+if [[ "$sid" =~ ^[A-Za-z0-9_-]{8,128}$ ]]; then
+  exec hermes --tui --skin iris --resume "$sid" "$@"
+fi
+exec hermes --tui --skin iris "$@"

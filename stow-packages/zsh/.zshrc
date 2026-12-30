@@ -157,7 +157,7 @@ hermes() {
     command hermes "$@"
   fi
 }
-alias iris='command hermes --tui --skin iris'
+alias iris='hermes-iris'
 alias devlights-info="bat $DOCS_DIR/MarkdownNotes/MISC/DEVLIGHTS_FISCAL.md"
 alias tmux-help='bat -l markdown ~/.config/tmux/help.txt'
 
