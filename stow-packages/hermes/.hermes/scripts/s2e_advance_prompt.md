@@ -74,16 +74,19 @@ If the pass needs something the program, the API, the skills or the MCP tools do
 (crash, wrong detection, missing route, missing tool): fix it in the repo — code + regression
 test, `cargo test --workspace` green, docs in the same commit (`README.md`, `docs/mcp.md`,
 the skill under `.agents/skills/`, and `SKILL_FILES` in BOTH `crates/cli/src/skills.rs` and
-`crates/mcp/src/skills.rs`), conventional commit on `main`, push with
-`S2E_SKIP_VERSION=1 git push origin main`; rebuild `cargo build --release -p s2e`; restart
-the live session (the running process keeps the code it started with); redo the by-hand
-edits a re-detect wiped; continue the tomo.
+`crates/mcp/src/skills.rs`), conventional commit on `main`. **Pushing to main is a release:**
+run `cargo run -p xtask -- release patch` — it bumps ONLY the patch number (never minor or
+major: the maintainer asks for those), commits `chore(release): vX`, tags `vX` and pushes
+`main` + tag, which fires CI's release. Never push with `S2E_SKIP_VERSION=1`. Then rebuild
+`cargo build --release -p s2e`; restart the live session (the running process keeps the code
+it started with); redo the by-hand edits a re-detect wiped; continue the tomo.
 
 ## Rules
 
 - Never edit the source PDF or another tomo; write only the current slice and its `.es.S2E`
   sibling (plus the notes file).
-- Do not bump the version, move a release tag or touch CI in this loop.
+- Do not bump minor or major versions; the maintainer asks for those. A push to main is always
+  a patch release via `cargo run -p xtask -- release patch` (never `S2E_SKIP_VERSION=1`).
 - `docs/superpowers/` is gitignored — never `git add -f` it.
 - Zero-based page indices in model/API (`PUT /api/page/{n}`); 1-based CLI page flags.
 - After direct HTTP writes the next MCP call may answer "Something changed in the s2e
