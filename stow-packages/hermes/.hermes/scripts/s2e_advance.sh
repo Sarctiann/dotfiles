@@ -5,6 +5,7 @@
 set -uo pipefail
 
 REPO="$HOME/Documents/SARCTIANN/RUST/score2ebook"
+TOMOS="$HOME/Documents/s2eProjects/computer-systems/tomos"
 RUN_DIR="$HOME/.hermes/cache/s2e-advance"
 PROMPT="$HOME/.hermes/scripts/s2e_advance_prompt.md"
 OPENCODE="$HOME/.opencode/bin/opencode"
@@ -28,6 +29,12 @@ notify() {
   local title="$1" body="$2"
   /usr/bin/osascript -e "display notification \"${body//\"/\\\"}\" with title \"s2e\"" 2>/dev/null || true
   echo "$(date '+%Y-%m-%d %H:%M:%S') $title: $body" >>"$LOG"
+}
+
+# Progress = a new commit OR a new/changed .es.S2E sibling. A tomo pass may not touch
+# the repo at all: the translation lives in the book project directory.
+progress() {
+  { git rev-parse HEAD 2>/dev/null; stat -f '%N %z %m' "$TOMOS"/*.es.S2E 2>/dev/null; } | shasum | awk '{print $1}'
 }
 
 # ---- single instance guard -------------------------------------------------
@@ -57,9 +64,9 @@ for i in $(seq 1 "$MAX_TASKS"); do
     echo "$(date '+%H:%M:%S') budget spent (${remaining}s left); stopping before task $i" >>"$STATUS"
     break
   fi
-  before="$(git rev-parse HEAD)"
+  before="$(progress)"
   out="$RUN_DIR/out_$i.txt"
-  echo "$(date '+%H:%M:%S') run $i start (HEAD ${before:0:7})" >>"$STATUS"
+  echo "$(date '+%H:%M:%S') run $i start (state ${before:0:7})" >>"$STATUS"
   "$OPENCODE" run --auto --title "s2e-book-advance-$i" "$(cat "$PROMPT")" >"$out" 2>&1 &
   op_pid=$!
   ( sleep "$SLICE_TIMEOUT"; kill -TERM "$op_pid" 2>/dev/null; sleep 5; kill -KILL "$op_pid" 2>/dev/null ) >/dev/null 2>&1 &
@@ -67,7 +74,7 @@ for i in $(seq 1 "$MAX_TASKS"); do
   wait "$op_pid"
   rc=$?
   kill "$wd_pid" 2>/dev/null || true
-  after="$(git rev-parse HEAD)"
+  after="$(progress)"
   status_line="$(grep -m1 '^ITEM_STATUS:' "$out" || true)"
   slice_line="$(grep -m1 '^SLICE:' "$out" || true)"
   echo "$(date '+%H:%M:%S') run $i rc=$rc ${after:0:7} $slice_line $status_line" >>"$STATUS"
@@ -81,8 +88,8 @@ for i in $(seq 1 "$MAX_TASKS"); do
     break
   fi
   if [ "$before" = "$after" ]; then
-    notify "task did not commit" "${slice_line:-run $i}"
-    echo "no commit in run $i; stopping" >>"$STATUS"
+    notify "no progress (no commit, no tomo)" "${slice_line:-run $i}"
+    echo "no progress in run $i; stopping" >>"$STATUS"
     break
   fi
 done

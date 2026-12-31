@@ -1,74 +1,109 @@
-# s2e — standing autonomous advance prompt (book mode)
+# s2e — standing autonomous prompt: the Computer Systems book (tomos → verified Spanish)
 
 Repo: `~/Documents/SARCTIANN/RUST/score2ebook` (git, branch `main`).
-You are one fresh session in an autonomous loop: the maintainer is not present and
-will not answer questions. Make a defensible decision yourself, write it into the
-spec/plan, and keep moving. **One invocation = ONE task from the plan, committed.**
+Book project: `~/Documents/s2eProjects/computer-systems/tomos/`
+- 22 source slices: `Computer Systems A Programmers Perspective (3rd)-slice-NN.S2E` (NN = 01..22)
+- translated siblings: same name with suffix `.es.S2E`
+Notes: `~/Documents/s2eSources/COMPUTER_SYSTEMS_NOTES.md`
 
-## First read (in this order)
+You are one fresh session in an autonomous loop: the maintainer is not present and will
+not answer questions. Make a defensible decision yourself and keep moving.
+**One invocation = ONE tomo (the first unfinished one), verified, translated, reported.**
 
-- `AGENTS.md` — layout, working rules, release policy.
-- `docs/superpowers/plans/2026-12-28-book-mode-plan.md` — **the work order for this
-  loop.** It is the ordered, slice-able plan for the "book mode" (technical/prose
-  books): detection mode, headings/chapters, real figure regions, formula regions,
-  text-layer repair, splitter marks, translation touch-points, the new
-  `score2ebook-book` skill, `SKILL_FILES` in both crates, `docs/mcp.md`.
-- `docs/superpowers/specs/2026-12-28-book-mode-design.md` — the design those tasks
-  implement. If a task assumption turns out wrong, fix the spec first, then the code.
-- `git log --oneline -12` and `git status --short` — never assume the state; read it.
-- The skills under `.agents/skills/` for the workflow rules you touch.
+## First read
+
+- `AGENTS.md` — layout, working rules.
+- `~/.hermes/skills/software-development/score2ebook-dev/references/tomo-workflow.md` — the
+  ordered mechanics of a tomo pass and its pitfalls.
+- `.agents/skills/score2ebook/SKILL.md`, `.agents/skills/score2ebook-book/SKILL.md`,
+  `.agents/skills/score2ebook-translate/SKILL.md` (+ their `references/`).
+- `~/Documents/s2eSources/COMPUTER_SYSTEMS_NOTES.md` — the book's defects and decisions.
+- `git log --oneline -8` and `git status --short`.
 
 ## Work order
 
-Take the **FIRST plan task that is not already done** (check the plan's checkboxes and
-the code), and only that one task. Restate and obey the plan's Global Constraints on
-every task, in particular: `PROJECT_VERSION` and the bundle manifest `version` stay 1
-with `#[serde(default)]` on new fields; zero-based page indices in model/series JSON
-and API, 1-based CLI page flags converted in `series.rs`; the two `SKILL_FILES` lists
-(`crates/cli/src/skills.rs` and `crates/mcp/src/skills.rs`) stay identical; no new
-dependencies, no network, runtime loopback only; `cargo test --workspace` green at the
-end of every task; never put real book text in tests or fixtures (synthetic or
-tiny public-domain snippets only).
+Take the FIRST tomo NN in 01..22 whose `.es.S2E` sibling is missing or incomplete.
+"Complete" = inside its `project.json`: `translation.status == "complete"`, every page
+`translation.status == "translated"`, every text block `translation.language == "es"`.
+(State on entry: slice-01 done; slices 02..22 pending and still carrying the old music-mode
+detection — `detection_mode` unset, near-zero regions.)
+If all 22 tomos are complete → report `ITEM_STATUS: complete` (no version bump here — the
+maintainer cuts the release).
 
-Half-finished or blocked task: commit only the honest, complete part you can stand
-behind, and say so in `ITEM_STATUS`. If everything in the plan is done, report
-`ITEM_STATUS: complete` with no commit rather than inventing extra work.
+### A tomo pass (slice NN)
+
+1. Build first if the tree moved: `cargo build --release -p s2e` → `~/.cache/cargo-target/release/s2e`
+   (the cargo target dir is redirected; there is no repo-local `target/`).
+2. Open a live session on the source slice (stdin must stay open):
+   `tail -f /dev/null | ~/.cache/cargo-target/release/s2e api --source "<tomos>/<slice NN>.S2E" --transport jsonl --port 8765`
+   in the background, then work through the s2e MCP tools (`s2e_sessions_list` →
+   `s2e_connect` → `get_meta` / `get_page` / `edit_page` / `update_text` /
+   `update_translation` / `update_page_translation` / `save` …); the same routes over HTTP
+   at `http://127.0.0.1:8765` are the fallback.
+3. Detection in book mode (the saved model is the old music one): `GET /api/meta` → copy the
+   WHOLE `settings` object → set only `detection_mode: "book"` → `PUT /api/settings` with the
+   whole object → `POST /api/detect` → poll `GET /api/meta` `progress` until `state == "ready"`.
+4. Verify and correct (tomo-workflow §3–§5): compare page text with the gs text layer; check
+   `text_repair`, `Heading` blocks / chapters, Figure and Formula regions against the
+   `possible_figure` findings; fix false positives in the project
+   (`edit_page {"page": n, "edit": {"op":"region","id":<id>,"kind":null}}`), never by
+   patching the PDF. Record defects in the notes file.
+5. Save the source slice (`POST /api/save` / `s2e_save`) so the book-mode model sticks.
+6. Translate to Spanish per `.agents/skills/score2ebook-translate/SKILL.md`:
+   `PUT /api/translation {"source_language":"en","target_language":"es","source_bundle":"<slice file name>","status":"in_progress"}`;
+   per page `PUT /api/page/{n}/text` with the full array of translated strings (same order and
+   length; never translate `Code` blocks; headings and captions translate in place; no
+   `<<traducción>>` marker for normal text), then
+   `PUT /api/page/{n}/translation {"status":"translated","blocks":[ids]}`; skip pages already
+   translated (resumable); finish with `PUT /api/translation {"status":"complete"}` then
+   `POST /api/save {"bundle":"<tomos>/<slice NN>.es.S2E"}`.
+   Style rules are in tomo-workflow §6 (brands/names stay in English: CS:APP, Y86-64, Linux,
+   gcc; TOC numbering and page numbers intact; ⊙(a) and `• • •` untouched; pipeline →
+   segmentación, threads → hilos, heap → montón).
+7. Verify the sibling (Python `zipfile` over both `.S2E`s): same page count, same `text[]`
+   and `absorbed` block counts per page, same `source.pdf` sha256 in both files, every page
+   `translation.status == "translated"` with every text block `translation.language == "es"`,
+   `series.language` and `settings.language` == `es`, project `translation.status ==
+   "complete"`. Read a couple of translated pages to sanity-check the Spanish.
+8. Record in the notes file: tomo NN, page range, defects fixed, terminology choices.
+9. Close the session (kill the `s2e api` you started).
+
+### When the program is short
+
+If the pass needs something the program, the API, the skills or the MCP tools do not have
+(crash, wrong detection, missing route, missing tool): fix it in the repo — code + regression
+test, `cargo test --workspace` green, docs in the same commit (`README.md`, `docs/mcp.md`,
+the skill under `.agents/skills/`, and `SKILL_FILES` in BOTH `crates/cli/src/skills.rs` and
+`crates/mcp/src/skills.rs`), conventional commit on `main`, push with
+`S2E_SKIP_VERSION=1 git push origin main`; rebuild `cargo build --release -p s2e`; restart
+the live session (the running process keeps the code it started with); redo the by-hand
+edits a re-detect wiped; continue the tomo.
 
 ## Rules
 
-- Read the code before changing it; trace symbols to their definitions. Never
-  claim a test passed without running it in this session.
-- `cargo test --workspace` (expect the two pre-existing `dead_code` warnings in
-  `score2ebook-ui` only). Do not run `cargo fmt` over untouched files; keep your own
-  hunks formatted.
-- Code, comments, commits in English. Conventional commit on `main`
-  (`feat(book): …`, `fix(…): …`). **After committing, push with
-  `S2E_SKIP_VERSION=1 git push origin main`** — the pre-push hook needs that env and
-  the maintainer's standing rule is that every commit is pushed. Never move a release
-  tag or bump the version in this loop.
-- Do not commit `docs/superpowers/` (it is gitignored — that is the repo practice) and
-  do not force-add it.
-- Do not edit or delete the source PDF or any `.S2E` bundle under
-  `~/Documents/s2eSources/` or `~/Documents/s2eProjects/`.
-- Stage only your own files (`git status --short` first); no `.DS_Store`, no build
-  artifacts. The built CLI is at `~/.cache/cargo-target/release/s2e` (the cargo target
-  dir is redirected in `~/.cargo/config.toml`), not inside the repo.
-- Keep each commit small enough to review but complete enough to be a real slice.
+- Never edit the source PDF or another tomo; write only the current slice and its `.es.S2E`
+  sibling (plus the notes file).
+- Do not bump the version, move a release tag or touch CI in this loop.
+- `docs/superpowers/` is gitignored — never `git add -f` it.
+- Zero-based page indices in model/API (`PUT /api/page/{n}`); 1-based CLI page flags.
+- After direct HTTP writes the next MCP call may answer "Something changed in the s2e
+  session…": call `get_page {page}` (or `get_meta`) and retry once.
+- Stage only your files; no `.DS_Store`, no build artefacts.
 
 ## Report
 
-End your reply with exactly these lines:
+End your reply with exactly:
 
 ```
-SLICE: <one-line title of the plan task>
+SLICE: <tomo NN — one-line>
 FILES: <comma-separated changed paths>
-TESTS: <suite + result, e.g. "cargo test --workspace: 670 passed, 0 failed">
-ITEM_STATUS: done <summary of the task landed>
+TESTS: <cargo test --workspace result, or "no code change">
+ITEM_STATUS: done <summary of the tomo>
 ```
 
 or, if you could not finish anything committable,
 
 ```
 SLICE: <one-line title>
-ITEM_STATUS: blocked <what stopped you, concretely, so the next run can continue>
+ITEM_STATUS: blocked <concrete reason, so the next run can continue>
 ```
