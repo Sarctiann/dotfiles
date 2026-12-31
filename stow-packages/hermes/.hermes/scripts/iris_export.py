@@ -31,13 +31,12 @@ TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".py", ".sh", ".txt", ".toml",
 SKIP_NAMES = {".DS_Store", "__pycache__", ".curator_state"}
 SKIP_LOCK = True
 
-# Whitelist: paths relative to ~/.hermes
+# Whitelist: paths relative to ~/.hermes. Everything in notes/ travels except
+# the DB backups, which are opt-in (they are copies of the graph, not new facts).
 ALWAYS = [
     "SOUL.md", "profile.yaml", "config.yaml",
-    "skins/iris.yaml",
-    "notes/TO_SOUL.md", "notes/iris-images.md", "notes/memory-mansion-design.md",
-    "notes/mansion.db", "notes/mansion-zaguan.md",
-    "notes/iris-journal",
+    "skins",
+    "notes",
     "skills",
     "plugins/iris-mansion", "plugins/iris-singleton",
     "scripts",
@@ -46,6 +45,7 @@ ALWAYS = [
 ]
 OPTIONAL_PHOTOS = ["assets-vault"]
 OPTIONAL_BACKUPS = ["notes/backups"]
+SKIP_UNLESS_BACKUPS = ("notes/backups",)
 SECRET_FILES = [".env", "auth.json", "credentials", "gateway-connections.json"]
 
 
@@ -106,7 +106,12 @@ def cmd_export(args):
             if not src.exists():
                 skipped.append(f"{rel} (missing)")
                 continue
-            files = list(iter_files(src))
+            files = [
+                f for f in iter_files(src)
+                if args.with_backups or not any(
+                    str(f.relative_to(HERMES)).startswith(prefix + os.sep)
+                    for prefix in SKIP_UNLESS_BACKUPS)
+            ]
             if not files:
                 skipped.append(f"{rel} (empty)")
                 continue
