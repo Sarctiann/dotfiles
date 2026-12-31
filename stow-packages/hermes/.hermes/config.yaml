@@ -64,6 +64,7 @@ approvals:
 
 command_allowlist:
   - chmod +x followed by immediate execution
+  - execute_code
   - shell_rc_write
 _default_plugins_installed:
   - google
@@ -90,8 +91,8 @@ platforms:
   discord:
     home_channel:
       platform: discord
-      chat_id: "1584676975270953104"
-      name: Iris DM
+      chat_id: 1584675558912954563
+      name: iris-text-channel
       user_id: "780260362318381056"
     voice_channel_inactivity_timeout_seconds: 3600
 _config_version: 61
