@@ -1,13 +1,19 @@
 #!/bin/bash
-# Start the Iris TUI attached to the canonical singleton session kept in
-# $HERMES_HOME/iris-session.txt (falls back to a plain start when missing).
+# Start the Iris TUI attached to the TUI singleton session, kept in the SECOND
+# line of $HERMES_HOME/iris-session.txt (line 1 is the Discord singleton; the
+# TUI never shares it). Falls back to a fresh start when the line is missing or
+# the id no longer exists — the iris-singleton plugin records the new id on the
+# session's first turn.
 home="${HERMES_HOME:-$HOME/.hermes}"
 pointer="$home/iris-session.txt"
 sid=""
 if [[ -r "$pointer" ]]; then
-  sid="$(tr -d '[:space:]' < "$pointer")"
+  sid="$(sed -n '2p' "$pointer" | tr -d '[:space:]')"
 fi
-if [[ "$sid" =~ ^[A-Za-z0-9_-]{8,128}$ ]]; then
-  exec hermes --tui --skin iris --resume "$sid" "$@"
+if [[ "$sid" =~ ^[A-Za-z0-9_-]{8,128}$ ]] && command -v sqlite3 >/dev/null 2>&1; then
+  exists="$(sqlite3 -readonly "$home/state.db" "select 1 from sessions where id='$sid' limit 1;" 2>/dev/null)"
+  if [[ "$exists" == "1" ]]; then
+    exec hermes --tui --skin iris --resume "$sid" "$@"
+  fi
 fi
 exec hermes --tui --skin iris "$@"
